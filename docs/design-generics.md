@@ -29,7 +29,7 @@ work before anything lands.
 
 1. Generic `Data[T]` method API (the `Float64Data` methods). Plain
    functions only in v1; a `Data[T]` type is a possible follow-up
-   (§7.4).
+   (§7.3).
 2. Complex numbers, `big.Int`, `decimal`. The constraint set is the
    predeclared numeric types.
 3. Changing any existing float64 behavior, including fixing upstream
@@ -41,8 +41,9 @@ work before anything lands.
 
 The package is 116 exported functions over `Float64Data`
 (`[]float64` with ~40 convenience methods), one file per function
-family, zero external dependencies (`go.mod` declares `go 1.17` and no
-requires). Test coverage is exceptional for a stats library: NIST
+family, zero external dependencies (`go.mod` declares `go 1.27.4` —
+upstream at the time of this fork declared 1.17 — and no requires;
+see §3.8). Test coverage is exceptional for a stats library: NIST
 StRD datasets (`nist_test.go`), scipy/mpmath reference data for every
 exported function (`reference_test.go`), overflow/underflow robustness
 (`robustness_test.go`), NaN propagation (`nan_test.go`), input
@@ -143,7 +144,7 @@ Go has no overloading: `stats.Median(Float64Data)` and a generic
 | Option | Verdict |
 | --- | --- |
 | Convert the root package in place | Breaks every downstream user; `Float64Data` methods, `LoadRawData`, ~116 signatures. Rejected. |
-| Root package grows `MedianG`, `MinG`, … | Pollutes the root namespace with a parallel API half-inside the old one; also forces a `go 1.18` module floor on float64-only users. Rejected. |
+| Root package grows `MedianG`, `MinG`, … | Pollutes the root namespace with a parallel API half-inside the old one. Rejected. |
 | New subpackage `stats/gen` | Root untouched except `go.mod`. Importers opt in: `import "github.com/montanaflynn/stats/gen"` then `gen.Median(c)`. **Chosen.** |
 
 The root package continues to declare and test the float64 API; the
@@ -294,7 +295,7 @@ truncates for Integer), T3 = Tier 3 (Float only), — = not generified
 | `Ncr` | — | already integer-typed |
 | `Norm*` (20 functions) | — | parametric scalars, not data-driven (§3.9) |
 | `LoadRawData` | — | reflection, float64 by definition |
-| `Float64Data` methods | — | root API (§7.4 for the follow-up) |
+| `Float64Data` methods | — | root API (§7.3 for the follow-up) |
 | `StdDevP/S`, `VarP/S`, `LinReg`, `ExpReg`, `LogReg` | — | legacy aliases; only canonical names port |
 
 That is **all 87 eligible functions** generified: 116 exported minus 20
@@ -379,11 +380,12 @@ float64 round trip breaking integer exactness). Rules:
    only when the span exceeds the type, documented and tested as
    wrapping. Integer results round toward zero — the uniform §3.4
    rule. For floats it is the exact midpoint.
-4. **Sorting**: `sort.Slice` with `Less` from `<`. NaN must be handled
-   *before* sorting (partition NaNs to the front, mirroring
-   `sort.Float64s`'s NaN-first placement) because `<` is not a total
-   order under NaN and `sort.Slice` placement of NaNs would otherwise
-   be unspecified.
+4. **Sorting**: `slices.Sort` (the go.mod floor is 1.27, §3.8). Its
+   NaN behavior is documented — "NaNs are ordered before other
+   values" — and matches `sort.Float64s` exactly, so no manual
+   NaN partitioning is needed; the root's NaN-has-no-rank rule
+   carries over unchanged. `sort.Slice` would not do: `<` is not a
+   total order under NaN, so its NaN placement is unspecified.
 5. **Purity**: inputs never mutated; every sort works on a copy
    (`copyslice[T]`). Verified generically (§5.4).
 6. **NaN semantics float-only**: `isNaN` from §3.3 keeps the root's
@@ -393,12 +395,40 @@ float64 round trip breaking integer exactness). Rules:
 
 ### 3.8 `go.mod` bump
 
-`go 1.17` → `go 1.18`. Required for type parameters; the floor is as
-low as generics allow, so downstream users on old toolchains lose as
-little as possible. The root package keeps building on 1.18+; CI
-already tests stable Go. `GOTOOLCHAIN` handling in the Nix checks
-(`nix/lib/go-derivation.nix`) already pins `local`, so the sandbox
-build is unaffected by the directive.
+Decided on this branch, ahead of the generics work: `go 1.17` →
+`go 1.27.4`, matching the Nix toolchain (`nix/versions.nix` pins
+`go_1_27`; the dev shell's patch, 1.27.5, satisfies the minimum,
+and the system toolchain, 1.27.4, is exactly it). Consequences:
+
+- Type parameters are unblocked (the original reason for the bump).
+- **The directive now sets GODEBUG defaults for the main module**, and
+  one of them bit immediately: for modules declaring `go >= 1.24`,
+  `math/rand.Seed` is a no-op, which broke
+  `TestRandomFunctionsLeaveGlobalSourceAlone` — not because the library
+  touched the global source, but because the test's own reset
+  mechanism (`rand.Seed(42)` between reads) silently stopped
+  resetting. staticcheck (whose deprecation checks are gated on the
+  module's language version) then flagged every remaining `Seed`
+  call, so the fix suppresses nothing: `rand.Seed` is gone from the
+  suite (the dead `rand.Seed(time.Now()...)` in `makeRandFloatSlice`
+  never fed any randomness in), go.mod carries
+  `godebug randautoseed=0` so the global stream is the deterministic
+  Seed(1) sequence, and the test now aligns a local `rand.New`
+  source with the global stream and verifies a library call leaves
+  it exactly one step further. The directive applies only when this
+  module is the main module (our test binary); consumers' own
+  go.mod rules govern theirs.
+- Tier 1 internals may use `slices.Sort` and the `min`/`max` builtins
+  (§3.7 rule 4) — the floor question from the first draft of this
+  doc is resolved by this decision.
+- Upstream's Go 1.17 CI matrix leg is dropped on this fork
+  (`.github/workflows/go.yml` now tests 1.27.4 + stable). If this
+  is ever PR'd back upstream, the floor decision belongs to
+  upstream's maintainers, not this fork.
+- `GOTOOLCHAIN` handling in the Nix checks
+  (`nix/lib/go-derivation.nix`) pins `local`, and the sandbox Go
+  (1.27.5) is at or above the directive, so the sandbox build is
+  unaffected.
 
 ### 3.9 What deliberately stays float64
 
@@ -411,7 +441,7 @@ build is unaffected by the directive.
 - **Legacy aliases** — `StdDevP`, `VarP`, `LinReg`, etc. Canonical
   names only in `gen`; aliases stay a float64-compat surface.
 - **`Float64Data` methods** — the generic `Data[T]` question is
-  deferred (§7.4).
+  deferred (§7.3).
 
 ## 4. Implementation plan
 
@@ -421,7 +451,7 @@ root behavior:
 | Phase | Content | Deliverables |
 | --- | --- | --- |
 | 0 | This branch | flake.nix + nix/ (done), this design doc |
-| 1 | Skeleton | `gen/constraints.go`, `gen/values.go`, `gen/convert.go`, `go.mod` bump, Tier 1 core: `Min`, `Max`, `ArgMin`, `ArgMax`, `Sum`, `Mode`, `Median` + tests + parity oracle |
+| 1 | Skeleton | `gen/constraints.go`, `gen/values.go`, `gen/convert.go` (`go.mod` bump done, §3.8), Tier 1 core: `Min`, `Max`, `ArgMin`, `ArgMax`, `Sum`, `Mode`, `Median` + tests + parity oracle |
 | 2 | Tier 1 rest | order stats (`PercentileNearestRank`), cumulative/moving families, `Range`/`Diff`, `Clip`, `Winsorize`, `Sample`/`StableSample`, `ChebyshevDistance` |
 | 3 | Tier 2 | delegation wrappers, `Quartiles[T]`/`Outliers[T]`/`Description[T]` structs |
 | 4 | Tier 3 | Float-only set, `Coordinate[T]`/`Series[T]` |
@@ -594,10 +624,7 @@ mutable state — gets exercised), `checks.go-vet`, `checks.gofmt`,
 
 1. **Package name**: `gen` (short, idiomatic) vs `generic` vs
    `gstats`. This doc assumes `gen`.
-2. **`go.mod` floor**: 1.18 (maximal compatibility, assumed here) vs
-   1.21+ (`slices.Sort`, `min`/`max` builtins would simplify Tier 1
-   internals; costs older-toolchain users).
-3. **Truncation rule**: round toward zero (assumed, Go-native) vs
+2. **Truncation rule**: round toward zero (assumed, Go-native) vs
    round half away from zero for Tier 2 integer medians only. The
    latter matches human expectation for `{1,2}` → 2 but breaks the
    one-rule model.

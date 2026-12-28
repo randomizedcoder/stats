@@ -9,9 +9,8 @@
 
 {
   # Go toolchain — the latest Go release, as nixpkgs packages it. Keep
-  # go.mod's `go` line compatible (the module currently declares go 1.17
-  # and the generics subpackage planned in docs/design-generics.md will
-  # bump it to 1.18).
+  # go.mod's `go` line at or below this (the module declares go 1.27.4;
+  # the dev shell's toolchain is a later patch of the same minor).
   go = pkgs.go_1_27;
 
   # Static analysis. The repo's .golangci.yml is a version: "2" config, so
