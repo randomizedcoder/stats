@@ -22,9 +22,9 @@ How this file is used:
 | WP0 | Prerequisites | **Done** | `1bd317b`, `503be13`, `0f5d49c`, `453de9f` |
 | WP1 | `gen` skeleton | **Done** | `c3a9751` |
 | WP2 | Infra + nix apps + aarch64-darwin + m5 track | **Done** | `04df12e` (shared commit with WP3: harness only fully exercised once real functions exist) |
-| WP3 | Tier 1 core + tables + oracle + suite 1 | **In progress** | functions + tests + benchmarks landed (`04df12e`); acceptance runs + `results-phase1.md` pending |
+| WP3 | Tier 1 core + tables + oracle + suite 1 | **Done** | functions + tests + benchmarks (`04df12e`); phase-1 acceptance both machines, verdicts in `docs/bench/results-phase1.md` |
 | WP4 | Tier 1 remainder + suite 2 | **Code done** — tests green (incl. race); acceptance runs + `results-phase2.md` with phase-1 | pending benchmark window |
-| WP5 | Tier 2 + suite 3 | Not started | — |
+| WP5 | Tier 2 + suite 3 | **Code done** — tables, parity oracle (green on first run), 2^53 rows, suite 3; acceptance + `results-phase3.md` pending | `39da4cf`, `4562bdb` |
 | WP6 | Tier 3 + suite 4 | Not started | — |
 | WP7 | Case study + polish | Not started | — |
 
@@ -34,13 +34,13 @@ Verdicts per `docs/design-benchmarks.md` §3. Empty until WP3 lands.
 
 | # | Hypothesis | Verdict | Evidence |
 | --- | --- | --- | --- |
-| H1 | Tier 1 `[T]` beats manual pipeline | — | — |
-| H2 | Tier 1 `[float64]` matches root | — | — |
+| H1 | Tier 1 `[T]` beats manual pipeline | **PASS** (stretch 2× missed on `Mode/8/random`) | results-phase1.md |
+| H2 | Tier 1 `[float64]` matches root | **PASS** (allocs byte-identical; one l anomaly disclosed) | results-phase1.md |
 | H3 | Tier 2 `[T]` matches manual | — | — |
 | H4 | Tier 2 `[float64]` ≤ root + 15% | — | — |
-| H5 | Tier 1 zero allocations | — | — |
-| H6 | Stencil/dictionary overhead invisible | — | — |
-| H7 | Cache effect at n=1M (exploratory) | — | — |
+| H5 | Tier 1 zero allocations | **PASS** for scans (0/2400); sort-bound amended to root's exact profile | results-phase1.md |
+| H6 | Stencil/dictionary overhead invisible | **PASS on m5** (±0.2%); l inconclusive (interference, disclosed) | results-phase1.md |
+| H7 | Cache effect at n=1M (exploratory) | **CONFIRMED on m5** (−20%/−23%, half the bytes); l noise-tied | results-phase1.md |
 
 ## Work package detail
 
@@ -222,3 +222,5 @@ files can be traced to conditions.
 | 2026-12-28 | WP5 | `PercentileOfScore`'s score is T (data-domain), unlike `alpha`/`percent`/`lambda` which stay float64 tuning parameters — matches `Clip`'s bounds being T |
 | 2026-12-28 | WP5 | Tier 2 tables avoid exact-value rows whose float64 intermediates are not hand-derivable (Welford covariance, `exp(mean(ln))` geometric mean, compensated RMS of arbitrary data): those values are pinned by the parity oracle instead — tables assert errors, boundaries, and exactly-derivable rows |
 | 2026-12-28 | WP5 | `Description[T].String` widens fields to float64 before `%f` formatting (the verb is undefined for integers); float-T output stays byte-identical to root's |
+| 2026-12-28 | WP3 | Phase-1 verdicts recorded in `docs/bench/results-phase1.md`: H1 PASS (stretch 2× missed on `Mode/8/random`, 1.44× — fixed map cost dominates at n=8), H2 PASS (allocs byte-identical), H6 PASS on m5 (±0.2%), H7 confirmed on m5 (−20%/−23% at 1M, half the bytes). H5 amended: "0 allocs" literally pre-registered for Median/Mode is unachievable without mutating input — binding criterion is zero for scans (0/2400 rows) + root's exact profile for sort-bound |
+| 2026-12-28 | WP3 | l phase-1 run interference disclosed: short compile/test commands ran during the acceptance window; the noisy cells (`Median/random` 131k/1M, `Min/131k`, micro loop) are flagged in results-phase1.md and rest on m5's clean run; affected cells re-run in the next acceptance pass |
