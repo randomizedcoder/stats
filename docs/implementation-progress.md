@@ -20,7 +20,7 @@ How this file is used:
 | WP | Deliverable | Status | Commit / evidence |
 | --- | --- | --- | --- |
 | WP0 | Prerequisites | **Done** | `1bd317b`, `503be13`, `0f5d49c`, `453de9f` |
-| WP1 | `gen` skeleton | **Done** | `<WP1-commit>` |
+| WP1 | `gen` skeleton | **Done** | `c3a9751` |
 | WP2 | Infra + nix apps + aarch64-darwin + m5 track | Not started | — |
 | WP3 | Tier 1 core + tables + oracle + suite 1 | Not started | — |
 | WP4 | Tier 1 remainder + suite 2 | Not started | — |
@@ -134,6 +134,8 @@ files can be traced to conditions.
 
 | Date | WP | Entry |
 | --- | --- | --- |
+| 2026-12-28 | WP1 | Skeleton landed; zero public functions, helpers fully tested. No deviations. |
 | 2026-12-28 | WP0 | go.mod bump chose 1.27.4 over the dev shell's 1.27.5 — floor works on both `l`'s system toolchain (1.27.4) and the dev shell (1.27.5); recorded in design-generics §3.8 |
+| 2026-12-28 | WP1 | Skeleton landed; zero public functions, helpers fully tested. No deviations. |
 | 2026-12-28 | WP0 | `TestRandomFunctionsLeaveGlobalSourceAlone` rewritten off `rand.Seed` (no-op since Go 1.24) — `godebug randautoseed=0` + local-source alignment; the alternative `randseednop=0` pin was rejected because it preserves deprecated behavior the linter correctly flags |
 | 2026-12-28 | WP2 (pre-work note) | dave-m5 is an MDM work Mac: benchmark runs are opportunistic, load is disclosed in results, and CI arm64 stays the fallback when the machine is busy |
