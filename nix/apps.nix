@@ -134,6 +134,19 @@ in
     ''}/bin/bench-gen-s3";
   };
 
+  # Matrix only — the one-time 12-type record. Re-run in isolation
+  # when its data generator changes (the first run's uint rows were
+  # invalid: randValue lacked a uint case, so the data was all
+  # zeros — see results-matrix.md).
+  bench-gen-matrix = {
+    type = "app";
+    program = "${mkBenchApp "bench-gen-matrix" ''
+      ${benchPrelude}
+      export BENCH_PHASE="12-type matrix"
+      ${benchRun "^BenchmarkMatrix"}
+    ''}/bin/bench-gen-matrix";
+  };
+
   sync-m5 = {
     type = "app";
     program = "${mkBenchApp "sync-m5" ''

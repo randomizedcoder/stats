@@ -66,6 +66,8 @@ func randValue[T gen.Number](r *rand.Rand) T {
 		return T(r.Uint32())
 	case uint64:
 		return T(r.Uint64())
+	case uint:
+		return T(r.Uint64())
 	case int8:
 		return T(int8(r.Uint32()))
 	case int16:
