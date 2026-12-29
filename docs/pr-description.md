@@ -1,0 +1,121 @@
+# PR description draft — "Add generic statistics package `stats/gen`"
+
+Assembled per `docs/upstream-pr.md` §2. `l`'s post-fix columns are
+marked `PENDING` and fill in from tonight's queued runs; everything
+else is final. Paste target: the PR body (with the tables' markdown
+intact).
+
+---
+
+## Body
+
+### Why
+
+Real-world data is not always `[]float64`: float32 sensor pipelines,
+uint32/uint64 telemetry counters, int64 aggregates. Today those
+callers pay a manual conversion round trip — or silently lose
+precision above 2^24 (float32) and 2^53 (float64). `stats/gen`
+serves every predeclared numeric type with the same semantics as
+the root package, and with native kernels where the type wins
+outright:
+
+**Median of a `uint32` array** (native kernel vs the manual
+convert → root → convert dance, Apple M5 Pro, count=10):
+
+| n | manual | `gen.Median[uint32]` | delta |
+| --- | --- | --- | --- |
+| 8 | 44.50n | 23.48n | **−47.2%** |
+| 1024 | 11.312µ | 8.654µ | **−23.5%** |
+| 1048576 | 64.94m | 51.14m | **−21.3%** |
+
+(amd64 Threadripper: `PENDING` — lands tonight; pre-fix run showed
+−45.6/−25.4/−19.3%.)
+
+Where a call delegates to root, `gen` converts once per direction —
+a multi-step pipeline of such calls is still better served by one
+manual conversion plus root calls, and the package doc says so.
+What `gen` removes is the boilerplate and the silent-precision
+traps, and it wins every single-call comparison measured.
+
+### What
+
+- **Three tiers, by what the math allows**: native generic kernels
+  where the result is exactly computable in T (`Min`, `Max`,
+  `Sum`, `Median` …); delegation wrappers that convert once each
+  way and call root (`Entropy`, `Sigmoid`, regressions …) so
+  semantics and numerics stay root's; Float-constrained types where
+  integers would truncate to 0 — a compile error, not a silent 0.
+- **Zero new dependencies**; constraints are local (`gen.Float`,
+  `gen.Number`). No `golang.org/x/exp`.
+- Root package diff: production code unchanged. `go.mod` moves to
+  `go 1.27.4` (generics need ≥ 1.18; the floor is the toolchain
+  the benchmark evidence was produced on) plus `godebug
+  randautoseed=0`, and two root test files are rewritten for
+  Go 1.24+ (`rand.Seed` is a no-op there; the old
+  `TestRandomFunctionsLeaveGlobalSourceAlone` cannot pass as
+  written — the rewrite keeps the same regression guarantee, see
+  the commit message for the mechanics).
+
+### Safety
+
+The parity oracle: for `float64` inputs, every `gen` function must
+reproduce root's values, sentinel errors, and allocation profile
+call for call (`gen/parity*_test.go`, run on every arch in CI).
+The same suite pins the documented deviations (below) so none of
+them is an accident. Suite 2 additionally pins the float64 limit
+row (2^53) — the delegation boundary is understood and tested.
+
+100% statement coverage (CI's existing gate), including the arm64
+matrix: Go compiles generic code per GC shape, and some paths only
+behave identically on one arch — canaries cover both (e.g.
+`uint64(float64(MaxUint64))` saturates on arm64, wraps on amd64).
+
+### Evidence
+
+Scoreboard (hypotheses pre-registered in
+`docs/design-benchmarks.md`; full data and per-phase verdicts in
+`docs/bench/`):
+
+| hypothesis | verdict |
+| --- | --- |
+| Tier 1 `[T]` beats the manual conversion dance | **PASS** — −42…−85% per cell (geomean −63.6%), both arches, all cells significant |
+| Tier 1 `[float64]` = root | **PASS** — noise-tied; allocations byte-identical |
+| Tier 2 `[T]` = manual | **PASS** — single-input families tied (n=8 pays ~1 ns dispatch, disclosed); two-arg families structurally slower (manual arm exploits a data==weights aliasing gen cannot, disclosed) |
+| Tier 2 `[float64]` ≤ root + 15% at n=1k | **FAILED pre-lever** (copies dominate: up to +466%, on the record) → **float64 fast-path lever pulled; PASSES post-fix** (all n ≥ 1k noise-tied) |
+| Half-width data halves the bytes at n=1M | **CONFIRMED** (Median −20…−23%, 4 MiB vs 8 MiB) |
+| Tier 3 `[float32]` = manual | **PASS** — every family except LinearRegression |
+| Tier 3 `[float64]` = root | **PASS at n ≥ 1k** — every family except LinearRegression |
+
+Known structural costs, disclosed rather than hidden:
+
+- **LinearRegression** +44% at n=1k: `gen.Series[T]` and
+  `stats.Series` are distinct named types, so each conversion is a
+  mandatory field-wise copy (twice per call). The values and error
+  semantics are root's; the allocation profile is root's plus the
+  two series copies. This is the delegation boundary, measured and
+  documented (`docs/bench/results-phase4.md`).
+- **ChebyshevDistance** breached +28…+174% on floats in the first
+  run — root cause found (wraparound-safe conditional subtraction
+  vs `math.Abs`), fixed (widened `math.Abs` loop for floats,
+  wraparound-safe form kept for integers), verified noise-tied.
+  The breach, root cause, fix, and re-measurement are all on the
+  record (`docs/bench/results-phase2.md`).
+
+Methodology: benchmark sink defeats dead-code elimination;
+`count=10` with benchstat; pinned core on amd64; two machines
+(x86_64 Threadripper PRO 3945WX, Apple M5 Pro arm64) with load
+disclosed per run; hypotheses — including ones designed to find
+bad news — pre-registered before any measurement.
+
+### Deviations from root (all pinned by tests, none accidental)
+
+| deviation | where documented |
+| --- | --- |
+| zero-value + sentinel error where root returns NaN (mean of empty, etc. — gen's `T` has no NaN) | `gen/doc.go`, parity tests |
+| single-value inputs: root `Mode` returns the input slice itself (aliasing it); `gen.Mode` returns a fresh one-element slice, honoring the package's no-aliasing invariant | `gen/mode.go` doc comment |
+| unsigned `Diff` wraps (subtraction is exact in T; root's float64 cannot represent most uint64 differences anyway) | `gen/diff.go` doc comment |
+
+### Not in scope
+
+Root API changes; `Float64Data` itself going generic;
+`golang.org/x/exp/constraints` (local constraints deliberately).
