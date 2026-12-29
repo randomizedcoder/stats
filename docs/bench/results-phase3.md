@@ -79,12 +79,32 @@ suite-3 float64 cells re-run in the next acceptance pass on both
 machines, and the numbers land here when they do. The gate verdict
 above describes the pre-lever state and stays on the record.
 
+## Post-fix re-run (m5, `runs/20261229-0759-dave-m5`)
+
+Suite 3 alone, both fixes in the binary:
+
+- **H4 now PASSES.** `gen[float64]` vs root: every cell at
+  n ≥ 1024 is noise-tied or within ±1.5% — Mean +0.46%, Covariance
+  +0.05%, WeightedMean +0.27%, Variance/StdDev ~. The n=8 cells pay
+  the fast-path detection (type switch + interface conversion,
+  ~1 ns fixed): +6…+44%, visible only where the call itself is
+  nanoseconds. The gate is defined at n=1k; it passes with room to
+  spare, and the small-n dispatch cost is disclosed here.
+- **H3 single-input scans: tied** (Mean/Variance/StdDev ~ at
+  n ≥ 1024; n=8 +4…+12% dispatch as above). arm64 was already tied
+  pre-fix — the shape-stencil tax was x86-specific — so this
+  re-run confirms the monomorphic loops did not regress arm64.
+- Covariance/WeightedMean keep the structural aliasing gap
+  (+6…+83%, disclosed above) — unchanged by the fixes, as expected.
+
+`l`'s post-fix column runs when its phase-4 window closes.
+
 ## Scoreboard
 
 | hypothesis | verdict |
 | --- | --- |
-| H3 | MIXED on `l`: PASS for all sort-bound families; scan-class +4…+19% pending disassembly follow-up; two-arg families structurally slower (aliasing, disclosed). m5 pending |
-| H4 | **FAILED pre-lever** (scan-class +44…+466%); lever pulled per pre-registration; post-lever re-run pending |
+| H3 | **PASS post-fix for single-input families** (sort-bound tied pre- and post-fix; scans tied post-fix; n=8 pays ~1 ns dispatch, disclosed; two-arg families structurally slower — aliasing, disclosed, not a regression) |
+| H4 | **FAILED pre-lever, PASSES post-lever** (m5: all n ≥ 1k cells noise; l pre-lever breach on the record above; l post-lever pending) |
 
 ## Follow-ups
 

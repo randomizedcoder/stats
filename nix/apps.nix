@@ -122,6 +122,22 @@ in
     ''}/bin/bench-gen-t3";
   };
 
+  # Phase 4+6 re-run arm: suite 4 minus KendallTau, the case
+  # study, and the matrix. KendallTau's pre-fix gen[float64] delta
+  # was already within noise (+1.1% at n=1M — the O(n^2) kernel
+  # amortizes the conversions), so the conversion fixes cannot move
+  # it; every other family's pre-fix numbers included the copies.
+  # The original bench-gen-t3 pattern stays canonical for full
+  # first runs (l's in-flight phase-4 run includes KendallTau).
+  bench-gen-t3fix = {
+    type = "app";
+    program = "${mkBenchApp "bench-gen-t3fix" ''
+      ${benchPrelude}
+      export BENCH_PHASE="suites 4+6+matrix post-fix"
+      ${benchRun "^(BenchmarkGen(Entropy|Sigmoid|SoftMax|Correlation|Spearman|AutoCorrelation|LinearRegression)|BenchmarkCaseStudy|BenchmarkMatrix)"}
+    ''}/bin/bench-gen-t3fix";
+  };
+
   # Suite 3 alone — the post-fix re-run arm: the H4 fast-path and
   # monomorphic-loop changes only affect this suite's arms, so the
   # re-run measures exactly the affected cells (results-phase3.md).
