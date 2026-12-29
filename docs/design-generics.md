@@ -445,8 +445,12 @@ and the system toolchain, 1.27.4, is exactly it). Consequences:
 
 ## 4. Implementation plan
 
-Each phase is a PR, each keeps the full suite green, none touches
-root behavior:
+The authoritative ordering, per-work-package gates and the dave-m5
+arm64 benchmark track now live in `docs/implementation-plan.md`, with
+live status in `docs/implementation-progress.md`. The phase structure
+this document defined is preserved there as work packages
+(WP1–WP7 ≈ phases 1–5 plus the benchmark infrastructure and
+case-study work the benchmark design added):
 
 | Phase | Content | Deliverables |
 | --- | --- | --- |

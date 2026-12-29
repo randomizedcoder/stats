@@ -284,6 +284,19 @@ H5: PASS (0 allocs/op on every Tier 1 row)
 - Optional ratchet (decide after phase 1): commit a benchstat baseline
   and have CI report drift in the summary, the way upstream already
   does for base-vs-head.
+- **A third, controlled arm64 environment — the dave-m5 machine**: a
+  local Apple Silicon box (aarch64-darwin, T6050) with Nix, synced
+  from `l` by an app (`nix run .#sync-m5`). CI's two runners are
+  shared and noisy; `l` + dave-m5 give two controlled, same-
+  `flake.lock`-pinned-toolchain environments, with Apple Silicon
+  exercising the FMA fusion difference `bench.yml` calls out. Every
+  phase's results file carries both machines' blocks; CI arm64
+  (ubuntu-24.04-arm) stays the corroborating third point. The flake
+  grows an `aarch64-darwin` system for this, with two documented
+  deviations: no `taskset` on darwin (interleaved rounds absorb
+  drift) and the `go-race` check is Linux-only (`pkgs.gcc` does not
+  exist on aarch64-darwin). dave-m5 is a shared work Mac — runs are
+  opportunistic, and each results file discloses its load average.
 
 ## 10. Out of scope
 
