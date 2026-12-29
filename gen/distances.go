@@ -1,6 +1,10 @@
 package gen
 
-import "github.com/montanaflynn/stats"
+import (
+	"math"
+
+	"github.com/montanaflynn/stats"
+)
 
 // validateData mirrors the root package's distance-input checks.
 func validateData[T Number](x, y []T) error {
@@ -24,6 +28,22 @@ func ChebyshevDistance[T Number](dataPointX, dataPointY []T) (T, error) {
 	if err != nil {
 		var zero T
 		return zero, err
+	}
+	// Floats take a widened monomorphic loop (results-phase2.md:
+	// the conditional form costs a compare+select per element over
+	// root's single-instruction math.Abs, +28…+174%). The
+	// difference of two float32s is exact in float64, so widening
+	// changes no values; the parity oracle verifies.
+	if isFloatType[T]() {
+		var distance float64
+		for i := 0; i < len(dataPointY); i++ {
+			tempDistance := math.Abs(float64(dataPointX[i]) - float64(dataPointY[i]))
+			// Keep a NaN difference, since NaN never compares greater
+			if distance < tempDistance || tempDistance != tempDistance {
+				distance = tempDistance
+			}
+		}
+		return T(distance), nil
 	}
 	var distance T
 	for i := 0; i < len(dataPointY); i++ {

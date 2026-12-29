@@ -12,6 +12,24 @@ type Coordinate[T Float] struct {
 type Series[T Float] []Coordinate[T]
 
 func seriesToF64[T Float](s Series[T]) stats.Series {
+	// Monomorphic per-type loops, for the same reason as toF64's
+	// (results-phase4.md): the generic struct conversion pays the
+	// shape-stencil tax per element; the float64 case is a plain
+	// field copy. Named float types fall back to the generic loop.
+	switch c := any(s).(type) {
+	case []Coordinate[float64]:
+		out := make(stats.Series, len(c))
+		for i, p := range c {
+			out[i] = stats.Coordinate{X: p.X, Y: p.Y}
+		}
+		return out
+	case []Coordinate[float32]:
+		out := make(stats.Series, len(c))
+		for i, p := range c {
+			out[i] = stats.Coordinate{X: float64(p.X), Y: float64(p.Y)}
+		}
+		return out
+	}
 	out := make(stats.Series, len(s))
 	for i, c := range s {
 		out[i] = stats.Coordinate{X: float64(c.X), Y: float64(c.Y)}
@@ -20,6 +38,20 @@ func seriesToF64[T Float](s Series[T]) stats.Series {
 }
 
 func seriesFromF64[T Float](s stats.Series) Series[T] {
+	switch any(T(0)).(type) {
+	case float64:
+		out := make(Series[float64], len(s))
+		for i, c := range s {
+			out[i] = Coordinate[float64]{X: c.X, Y: c.Y}
+		}
+		return any(out).(Series[T])
+	case float32:
+		out := make(Series[float32], len(s))
+		for i, c := range s {
+			out[i] = Coordinate[float32]{X: float32(c.X), Y: float32(c.Y)}
+		}
+		return any(out).(Series[T])
+	}
 	out := make(Series[T], len(s))
 	for i, c := range s {
 		out[i] = Coordinate[T]{X: T(c.X), Y: T(c.Y)}

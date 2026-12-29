@@ -129,6 +129,25 @@ in
   # it; every other family's pre-fix numbers included the copies.
   # The original bench-gen-t3 pattern stays canonical for full
   # first runs (l's in-flight phase-4 run includes KendallTau).
+  # Generic scoped runner for re-measurement passes: the pattern
+  # comes from BENCH_PAT, so follow-up runs (results-phase*.md) can
+  # target exactly the affected cells without one app per scope.
+  # Example:
+  #   BENCH_PAT='^BenchmarkGen(ChebyshevDistance|LinearRegression)' \
+  #     nix run .#bench-gen-pat
+  bench-gen-pat = {
+    type = "app";
+    program = "${mkBenchApp "bench-gen-pat" ''
+      ${benchPrelude}
+      if [ -z "''${BENCH_PAT:-}" ]; then
+        echo "set BENCH_PAT to the benchmark pattern to run" >&2
+        exit 2
+      fi
+      export BENCH_PHASE="scoped: $BENCH_PAT"
+      ${benchRun "$BENCH_PAT"}
+    ''}/bin/bench-gen-pat";
+  };
+
   bench-gen-t3fix = {
     type = "app";
     program = "${mkBenchApp "bench-gen-t3fix" ''
