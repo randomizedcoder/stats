@@ -97,20 +97,59 @@ Suite 3 alone, both fixes in the binary:
 - Covariance/WeightedMean keep the structural aliasing gap
   (+6…+83%, disclosed above) — unchanged by the fixes, as expected.
 
-`l`'s post-fix column runs when its phase-4 window closes.
+`l`'s post-fix column is below.
+
+## Post-fix re-run (`l`, `runs/20261229-1439-l`, clean — load 4.3)
+
+Suite 3 alone on the machine that produced the pre-lever breach,
+both fixes in the binary, background load only. This run
+supersedes `2204-l` for suite 3 (that run started at load 36 —
+see `load-audit.md`).
+
+**H4 PASSES on `l`.** `gen[float64]` vs root:
+
+| family | n=8 | n=1024 | n=131072 | n=1048576 |
+| --- | --- | --- | --- | --- |
+| Mean | +37.4% | +0.9% | ~ | ~ |
+| Variance | +6.6% | ~ | ~ | ~ |
+| StandardDeviation | +6.3% | ~ | ~ | ~ |
+| Covariance | +20.1% | +0.2% | ~ | ~ |
+| WeightedMean | +40.0% | ~ | ~ | ~ |
+| PercentileT2, Quartile, InterQuartileRange, Midhinge, Trimean, MedianAbsoluteDeviation | n/a (sort-bound drop n=8) | ~ (Midhinge +1.5%) | ~ | ~ |
+| geomean (all cells) | | | | **+2.7%** |
+
+Pre-lever on this machine Mean/1k was +158% and WeightedMean/1k
++307%; they are now +0.9% and tied. Every n ≥ 1k cell is within
+±1.5%; intervals are ±0–4% throughout. The n=8 column is the
+~1 ns fast-path dispatch, as on m5.
+
+**H3: single-input families tied.** `gen[uint32]` vs
+manual-uint32: Variance, StandardDeviation and every sort-bound
+family noise-tied at all sizes (sort-bound geomean within 3.3%);
+Mean +2.1% / +4.7% / ~ at 1k / 131k / 1M (+8.5% at n=8). The
+pre-fix x86 scan gap (+4…+19%) is gone — the monomorphic loops
+closed it on the machine that had it.
+
+The two-arg families keep their structural gap, unchanged by the
+fixes as expected: Covariance +15.7% / +14.7% / +18.9%,
+WeightedMean +63.2% / +71.9% / +86.3% at 1k / 131k / 1M (the
+manual arm converts once by exploiting the benchmark's
+data==weights aliasing; `gen` converts both arguments by contract —
+disclosed above, not a regression).
 
 ## Scoreboard
 
 | hypothesis | verdict |
 | --- | --- |
 | H3 | **PASS post-fix for single-input families** (sort-bound tied pre- and post-fix; scans tied post-fix; n=8 pays ~1 ns dispatch, disclosed; two-arg families structurally slower — aliasing, disclosed, not a regression) |
-| H4 | **FAILED pre-lever, PASSES post-lever** (m5: all n ≥ 1k cells noise; l pre-lever breach on the record above; l post-lever pending) |
+| H4 | **FAILED pre-lever, PASSES post-lever on both machines** (pre-lever breach on the record above: l Mean/1k +158%; post-lever l every n ≥ 1k cell within ±1.5%, m5 noise-tied; n=8 pays the dispatch, disclosed) |
 
 ## Follow-ups
 
 - ~~Disassemble `toF64[uint32]`-in-`Mean` vs the manual closure~~
   **done** (results above): shape-stenciled conversion carried the
   per-element dispatch; monomorphic loops implemented.
-- Re-run suite-3 cells post-fix on both machines (float64 arm for
-  the fast path, uint32/int64 arms for the monomorphic loops).
-- m5 column for every table above once its run completes.
+- Re-run suite-3 cells post-fix on both machines — **done** (m5
+  `0759`, l `1439`; both sections above).
+- m5 column for every table above — recorded in
+  `runs/20261228-2246-dave-m5` (load 2.62 falling).
