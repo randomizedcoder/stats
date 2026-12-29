@@ -52,6 +52,19 @@ exactly in the pack — but the re-run refreshes it regardless.)
   payloads); floats pay ~15–20% for the NaN-aware comparisons.
 - **Mode: same shape as Median** (sort + count), floats slowest.
 
-## Re-run (post `ed38e95`)
+## Re-run (post `ed38e95`, m5 `runs/20261229-0850-dave-m5`)
 
-To be filled from `bench-gen-matrix` on both machines.
+`uint` with real full-range random data, alongside its peers:
+
+| type | Min | Median | Mean | Mode |
+| --- | --- | --- | --- | --- |
+| uint | 445 | 8521 | 1201 | 9019 |
+| uint32 | 445 | 8319 | 1201 | 8791 |
+| uint64 | 445 | 8526 | 1202 | 8814 |
+
+Indistinguishable from its sized peers — the anomaly is gone. One
+more post-fix effect is worth the record: **`Mean/float64` drops
+to 0.5 µs while every other type pays 1.2 µs** — the delegation
+running without its conversion copy, the fast path visible in the
+matrix itself. (float32 also shows 1.2 µs: its conversion is real
+work, honestly priced.)

@@ -45,20 +45,26 @@ rest within ±7% — except one:
 | root vs gen[float64] | +45.0% | +28.1% | **+174.2%** | **+162.8%** |
 
 (p=0.000, n=10, variance low — this is real, not noise.) The per-
-element gap is a constant ~0.8 ns across sizes, consistent with the
-kernel shape: root's `math.Abs` is one ANDPD; gen's wraparound-safe
-`if a >= b { a-b } else { b-a }` adds a compare and a select per
-element, plus the generic `isNaN` compare. The idiom is required for
-unsigned correctness (WP4 decision log); for float T the cost is
-avoidable with a hoisted float-specialized loop. **Follow-up filed**:
-hoist `isFloatType[T]()` out of the loop and use a widened
-`math.Abs` path for floats — same results (parity oracle re-verifies),
-projected to close the gap. Decision waits on dave-m5's confirmation
-of the effect on arm64.
+element gap was a constant ~0.8 ns across sizes, confirmed on m5
+(pre-fix: +34%/+147% at 131k/1M): the wraparound-safe
+`if a >= b { a-b } else { b-a }` costs a compare+select per element
+over root's single-instruction `math.Abs`. **Fix implemented and
+verified** (`638d9bc`): floats take a widened `math.Abs` loop
+(hoisted `isFloatType[T]()` branch — the difference of two
+float32s is exact in float64, so no values move); integers keep
+the wraparound-safe conditional. Post-fix m5
+(`runs/20261229-0940-dave-m5`): **noise-tied at every size**
+(+1.6% at n=8, ~ at 1k/131k/1M). The `l` column runs in its next
+pass.
 
 Everything else in suite 2 — CumulativeSum, CumulativeMin, Diff,
 Clip, Winsorize, PercentileNearestRank, Product — is noise-tied
 within phase 1's H2 band.
+
+m5 column (pre-fix, `runs/20261228-2246-dave-m5`): H1-extension
+−3…−77% (CumulativeSum's 131k cell only −3.2% — arm64's cheap
+conversions shrink the manual arm's penalty; every cell still
+favors gen, p=0.000); Chebyshev confirmed; the rest tied.
 
 ## Allocations
 

@@ -90,12 +90,47 @@ monomorphic-loop fix (in the re-run) narrows but does not remove
 the per-call conversion, by design. Users who need the floor
 convert once and call root — the package doc says so.
 
+## Post-fix re-run (m5, `runs/20261229-0850` + `runs/20261229-0940`)
+
+With the fast path, monomorphic loops, and the series conversion
+fix in the binary:
+
+**H4 extension — Tier 3 `[float64]` vs root: PASSES.** Every
+family noise-tied or within ±0.5% at n ≥ 1024 (Entropy ~, Sigmoid
++0.2%, SoftMax ~, Correlation −0.3%, Spearman ~, AutoCorrelation
+~); n=8 cells pay the ~1 ns dispatch (+2…+8%), as in suite 3.
+
+**LinearRegression stays +15…+46%, by construction.** The series
+conversion cannot take an aliasing fast path:
+`gen.Series[float64]` and root's `stats.Series` are distinct named
+types over distinct named element structs, so converting between
+them is a mandatory field-wise copy, twice (in and out). The
+monomorphic loops (`638d9bc`) removed the shape-stencil tax but
+not the copies — +44% at n=1k pre- and post-fix, within noise of
+each other. This is the delegation cost of a struct-typed family,
+disclosed as the design's boundary rather than papered over: the
+values and error semantics are root's, and the allocation profile
+is root's plus exactly the two series copies.
+
+**Case study post-fix:** median-of-uint32 −21…−47% (stable across
+pre/post-fix — Tier 1 unaffected by the converter changes);
+float32 pipeline vs manual +9/+18/+42% at 1M/1k/8 — marginally
+better than pre-fix (+10/+18/+43%), the structural two-vs-one
+conversions unchanged.
+
+**Matrix (valid `uint` rows, `randValue` fix `ed38e95`):** `uint`
+now sits with the pack (Min 445 ns class, Median 8.5 µs, Mode
+9.0 µs — indistinguishable from uint32/uint64), and
+`Mean/float64` shows the fast path directly: 0.5 µs vs 1.2 µs for
+every other type (delegation without the copy). Full table in
+`results-matrix.md`.
+
 ## Scoreboard additions
 
 | hypothesis | verdict |
 | --- | --- |
-| H3 (Tier 3) | PASS on m5 (all families ~ except LinearRegression +19%, struct-conversion follow-up filed); l pending |
-| H4 (Tier 3) | pre-fast-path: +1%…+46% by conversion count, as predicted; post-fix re-run pending |
+| H3 (Tier 3) | PASS post-fix (float32 ~ manual except LinearRegression, struct-copy-bound by construction; l pending) |
+| H4 (Tier 3) | PASS post-fix at n ≥ 1k (all families ~ except LinearRegression, disclosed) |
 
 ## Follow-ups
 
