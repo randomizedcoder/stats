@@ -261,6 +261,9 @@ files can be traced to conditions.
 | 2026-12-29 | WP5/6 | H3 scan-class gap root-caused by disassembling the acceptance binary: generic code is compiled per GC shape, so `float64(v)` in a `[T]` loop is a per-element sign test + halve-convert-double. Fix: `toF64`/`fromF64` dispatch once per call to monomorphic per-type loops (named types fall back to the generic loop). Same conversion values on every path — parity unchanged |
 | 2026-12-29 | WP5/6 | H3 two-arg cells (Covariance +18%, WeightedMean +72%) are structural: the manual arm converts once and exploits the benchmark's data==weights aliasing; `gen` converts both arguments by contract. Disclosed in results-phase3, not counted as a regression |
 | 2026-12-29 | WP4 | ChebyshevDistance `gen[float64]` +28…+174% vs root on `l` (p=0.000): the wraparound-safe conditional subtraction costs a compare+select per element over root's `math.Abs`. Follow-up filed (hoisted float path); waits on m5's arm64 column before deciding |
+| 2026-12-29 | WP4/7 | Chebyshev fix implemented and verified (`638d9bc`): floats take a widened `math.Abs` loop (hoisted `isFloatType[T]()` — the difference of two float32s is exact in float64, no values move); integers keep the wraparound-safe conditional. Post-fix m5 (`runs/20261229-0940-dave-m5`): noise-tied at every size. Verdicts for phases 2/4 and the matrix re-run recorded (`dd81f35`) |
+| 2026-12-29 | WP4/7 | LinearRegression +44% is structural, not fixable inside the contract: `gen.Series` and `stats.Series` are distinct named types over distinct named element structs, so each conversion is a mandatory field-wise copy, twice. First fix attempt was inert (the switch cased on `[]Coordinate[float64]`, which never matches a `Series[float64]` dynamic type) — caught by CI's 100%-coverage gate, fixed, re-measured: +44.6%, within noise of the inert version, confirming copies dominate. Disclosed as the delegation boundary |
+| 2026-12-29 | WP7 | CI's `check-coverage.sh` requires every statement covered — gen was at 88.3%. Table-driven conversion tests now cover all twelve monomorphic loops both directions, the named-type fallbacks, and the moving families' empty-input paths: gen at 100.0% (`4b3615a`) |
 
 ## Post-run log 2026-12-29
 
@@ -272,10 +275,11 @@ files can be traced to conditions.
 | 2026-12-29 0:13– (in flight) | Suite 4 + case study + matrix, count=10, `l` (KendallTau n=1M cells take ~40 min/iteration on the pinned core; ETA evening) | idle | `docs/bench/runs/20261229-0113-l` |
 | 2026-12-29 (in flight) | Suites 4+6+matrix post-fix re-run, dave-m5 | to be recorded | `docs/bench/runs/<pending>` |
 
-Verdicts recorded: phase 2 (H1 extension PASS, ChebyshevDistance
-flagged + fix filed), phase 3 (H4 breach → lever pulled → **passes
-post-fix on m5**; H3 single-input tied post-fix), phase 4 (Tier 3
-float32 vs manual PASS except LinearRegression — struct-conversion
-follow-up; case study tables in), matrix (12-type record; uint rows
-invalid → `randValue` fixed `ed38e95`, re-run in flight). Scoreboard
-updated.
+Verdicts recorded: phase 2 (H1 extension PASS; ChebyshevDistance
+breach → **fixed, post-fix noise-tied**), phase 3 (H4 breach →
+lever pulled → **passes post-fix on m5**; H3 single-input tied
+post-fix), phase 4 (Tier 3 float32 vs manual PASS except
+LinearRegression — **struct-copy-bound by construction, disclosed**;
+case study tables in, post-fix stable), matrix (12-type record; uint
+rows invalid → `randValue` fixed `ed38e95`, valid re-run recorded in
+results-matrix.md). Scoreboard updated through H3′/H4′.
