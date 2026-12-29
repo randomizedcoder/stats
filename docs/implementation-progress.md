@@ -269,6 +269,8 @@ files can be traced to conditions.
 | 2026-12-29 | WP7 | Upstream PR file classification recorded: root production code has a zero diff; the PR carries gen/ + go.mod floor + the two justified root-test rewrites + the two-line CI version bump. Coverage gate + arm64 matrix are upstream's own CI — gen at 100% is a PR requirement, now met. `Mode` alloc fix stays a separate small PR |
 | 2026-12-29 | WP7 | l post-fix pass queued: when the phase-4 run reports PASS, `bench-gen-s3` → `bench-gen-t3fix` → `bench-gen-matrix` run sequentially (`/tmp/queue-l-postfix.sh`) |
 
+| 2026-12-29 | WP7 | `Mode` `make(0, 5)` follow-up investigated and closed as a no-op: identical values on 9 probe inputs (including 6- and 7-mode cases growing past cap 5) and identical allocations (3.0 allocs/op both variants, `testing.AllocsPerRun`). The earlier "one wasted alloc" claim was wrong — the first mode write is always the `append(mode[:0], …)` reset, so the len-5 zeros never leak and growth reallocs identically. No upstream PR; upstream-pr.md corrected |
+
 ## Post-run log 2026-12-29
 
 | Date | What ran | Load (uptime) | Result artifact |

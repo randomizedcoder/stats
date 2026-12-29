@@ -14,10 +14,14 @@ One PR or a stack, decided by reviewer appetite:
    benchmarks). Self-contained; no root-package changes.
 2. **Root fixes found along the way** (each optional, each a
    separate small PR first, so the main PR has no root diff):
-   - `Mode`'s `make([]float64, 5)`: five zero slots never returned;
-     the all-distinct path grows past cap 5 and reallocs anyway —
-     `make(0, 5)` removes one wasted alloc per call. gen mirrors the
-     current behavior, so flip them together.
+   - ~~`Mode`'s `make([]float64, 5)`~~ — **investigated and closed
+     as a no-op**: `make([]float64, 0, 5)` produces identical
+     values on 9 probe inputs (including 6- and 7-mode cases that
+     grow past cap 5) and identical allocations (3.0 allocs/op
+     both, `testing.AllocsPerRun`). The five zero slots never leak
+     (the first mode write is always the `append(mode[:0], …)`
+     reset), and the `>5` growth path reallocs identically from
+     either form. No upstream PR.
    - Anything else the parity oracle surfaced is listed in
      `docs/bench/results-phase*.md` deviations sections; each is
      either pinned-and-documented (no root change) or a root PR.
@@ -85,7 +89,7 @@ goes:
 | `.github/workflows/go.yml` (CI matrix `1.17` → `1.27.4`, two lines) | the PR — mechanical consequence of the go.mod floor |
 | `data_test.go` (drop deprecated `rand.Seed`; the seeded value was never read) | the PR — test-only, required for the module's own tests on Go 1.24+ |
 | `random_test.go` (old test relied on mid-run `rand.Seed(42)`, a no-op since Go 1.24 — it cannot pass on modern Go as written) | the PR — test-only rewrite, same regression guarantee |
-| root `Mode` `make(0, 5)` alloc fix | **separate small PR** (then flip gen's mirror in a follow-up commit) |
+| ~~root `Mode` `make(0, 5)` alloc fix~~ | **closed as no-op** — measured identical values and allocations (see §1.2); no PR |
 | `flake.nix`, `nix/`, `docs/`, `.gitignore` | fork-only; excluded (squash excludes these paths) |
 
 Note: upstream's own CI already runs the arm64 matrix and enforces
