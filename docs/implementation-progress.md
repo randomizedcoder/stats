@@ -271,6 +271,9 @@ files can be traced to conditions.
 
 | 2026-12-29 | WP7 | `Mode` `make(0, 5)` follow-up investigated and closed as a no-op: identical values on 9 probe inputs (including 6- and 7-mode cases growing past cap 5) and identical allocations (3.0 allocs/op both variants, `testing.AllocsPerRun`). The earlier "one wasted alloc" claim was wrong — the first mode write is always the `append(mode[:0], …)` reset, so the len-5 zeros never leak and growth reallocs identically. No upstream PR; upstream-pr.md corrected |
 
+| 2026-12-29 | WP0 | `nix flake check` on dave-m5 (aarch64-darwin column): all checks green — go-test, go-vet, go-race, gofmt, golangci-lint, nix-fmt. The `--all-systems` x86_64-linux rows cancel on darwin (no emulation); that column is validated natively on `l`. Re-verification of `l` queued after tonight's benchmark passes |
+| 2026-12-29 | WP7 | PR description drafted (`docs/pr-description.md`) with the case-study table, final scoreboard, deviations (each verified against its actual doc comment — the Mode aliasing row was initially inverted and corrected), and structural costs disclosed. `l`'s post-fix columns marked PENDING |
+
 ## Post-run log 2026-12-29
 
 | Date | What ran | Load (uptime) | Result artifact |
