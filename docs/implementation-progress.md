@@ -261,3 +261,21 @@ files can be traced to conditions.
 | 2026-12-29 | WP5/6 | H3 scan-class gap root-caused by disassembling the acceptance binary: generic code is compiled per GC shape, so `float64(v)` in a `[T]` loop is a per-element sign test + halve-convert-double. Fix: `toF64`/`fromF64` dispatch once per call to monomorphic per-type loops (named types fall back to the generic loop). Same conversion values on every path — parity unchanged |
 | 2026-12-29 | WP5/6 | H3 two-arg cells (Covariance +18%, WeightedMean +72%) are structural: the manual arm converts once and exploits the benchmark's data==weights aliasing; `gen` converts both arguments by contract. Disclosed in results-phase3, not counted as a regression |
 | 2026-12-29 | WP4 | ChebyshevDistance `gen[float64]` +28…+174% vs root on `l` (p=0.000): the wraparound-safe conditional subtraction costs a compare+select per element over root's `math.Abs`. Follow-up filed (hoisted float path); waits on m5's arm64 column before deciding |
+
+## Post-run log 2026-12-29
+
+| Date | What ran | Load (uptime) | Result artifact |
+| --- | --- | --- | --- |
+| 2026-12-28 22:04–00:29 | Suites 1+2+3 acceptance, count=10, `l` — PASS, 6910 rows | idle | `docs/bench/runs/20261228-2204-l` |
+| 2026-12-28 22:46–07:33 | Suites 1+2+3+4, case study, matrix (pre-fix converters, pre-`ed38e95` randValue), count=10, dave-m5 — PASS, 8660 rows | load 2.62 falling | `docs/bench/runs/20261228-2246-dave-m5` |
+| 2026-12-29 07:59– | Suite-3 post-fix re-run, count=10, dave-m5 — PASS, 1860 rows | to be recorded | `docs/bench/runs/20261229-0759-dave-m5` |
+| 2026-12-29 0:13– (in flight) | Suite 4 + case study + matrix, count=10, `l` (KendallTau n=1M cells take ~40 min/iteration on the pinned core; ETA evening) | idle | `docs/bench/runs/20261229-0113-l` |
+| 2026-12-29 (in flight) | Suites 4+6+matrix post-fix re-run, dave-m5 | to be recorded | `docs/bench/runs/<pending>` |
+
+Verdicts recorded: phase 2 (H1 extension PASS, ChebyshevDistance
+flagged + fix filed), phase 3 (H4 breach → lever pulled → **passes
+post-fix on m5**; H3 single-input tied post-fix), phase 4 (Tier 3
+float32 vs manual PASS except LinearRegression — struct-conversion
+follow-up; case study tables in), matrix (12-type record; uint rows
+invalid → `randValue` fixed `ed38e95`, re-run in flight). Scoreboard
+updated.
