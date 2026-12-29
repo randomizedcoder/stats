@@ -73,7 +73,26 @@ links. Full data lives in the repo.
       `Mode` aliasing; unsigned `Diff` wrap) are called out in the
       PR body, each with its doc location — no surprises in review.
 
-## 5. Submission mechanics
+## 5. File classification for the PR
+
+What the diff against upstream master contains, and where each piece
+goes:
+
+| Files | Destination |
+| --- | --- |
+| `gen/**` (sources, tables, parity, purity, examples, benchmarks) | the PR |
+| `go.mod` (`go 1.27.4` + `godebug randautoseed=0`) | the PR — generics need ≥ 1.18; the floor is the toolchain the fork tested on; the godebug makes the global rand stream deterministic so the rewritten root test can predict it |
+| `.github/workflows/go.yml` (CI matrix `1.17` → `1.27.4`, two lines) | the PR — mechanical consequence of the go.mod floor |
+| `data_test.go` (drop deprecated `rand.Seed`; the seeded value was never read) | the PR — test-only, required for the module's own tests on Go 1.24+ |
+| `random_test.go` (old test relied on mid-run `rand.Seed(42)`, a no-op since Go 1.24 — it cannot pass on modern Go as written) | the PR — test-only rewrite, same regression guarantee |
+| root `Mode` `make(0, 5)` alloc fix | **separate small PR** (then flip gen's mirror in a follow-up commit) |
+| `flake.nix`, `nix/`, `docs/`, `.gitignore` | fork-only; excluded (squash excludes these paths) |
+
+Note: upstream's own CI already runs the arm64 matrix and enforces
+100% statement coverage (`scripts/check-coverage.sh` is upstream's);
+`gen` meeting that bar is part of the PR, not fork tooling.
+
+## 6. Submission mechanics
 
 - Fork: this repo's `main` is the fork branch; upstream remote is
   `github.com/montanaflynn/stats`. Squash/rebase the WP commits

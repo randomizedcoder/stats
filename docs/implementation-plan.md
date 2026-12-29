@@ -160,7 +160,7 @@ The flagship work package: it proves the design or breaks it.
 
 - [ ] Suite-6 case study (design-benchmarks §7.6): uint32 median
       end-to-end, float32 mean→stdev→zscore pipeline
-- [ ] One-time full 12-type × suite-1 matrix run for the record
+- [x] One-time full 12-type × suite-1 matrix run for the record (m5 `20261229-0850`, l column pending tonight's run)
 - [x] Compile-time cost measurement note: `docs/bench/results-compile.md` (gen adds ~0.12 s to a cold fork build; downstream apps pay nothing measurable; DOCUMENTATION.md left untouched — see the decision there)
 - [x] README generics section; DOCUMENTATION regeneration resolved-by-decision (results-compile.md); `gen`
       package examples (Go example tests, mirroring root's
