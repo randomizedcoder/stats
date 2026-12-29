@@ -41,11 +41,20 @@ let
       versions
       ;
   };
+
+  apps = import ./apps.nix {
+    inherit
+      pkgs
+      lib
+      versions
+      ;
+  };
 in
 {
   inherit
     packages
     devShells
     checks
+    apps
     ;
 }

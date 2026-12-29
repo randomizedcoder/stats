@@ -1,0 +1,131 @@
+# nix/apps.nix
+#
+# Developer commands for the benchmark effort (design-benchmarks §7).
+# All of them run against the checkout you invoke them from (the repo
+# root), never against the read-only store source, so results land in
+# docs/bench/runs/ in your tree.
+#
+#   nix run .#bench-gen-smoke   # fast validity pass (~10s), no output files
+#   nix run .#bench-gen         # acceptance matrix -> docs/bench/runs/<date>-<host>/
+#   nix run .#sync-m5           # rsync the tree to the Apple Silicon box
+#   nix run .#bench-m5          # sync-m5 + acceptance run there + pull results back
+#
+{
+  pkgs,
+  lib,
+  versions,
+}:
+
+let
+  goBin = versions.go;
+
+  # Everything the run scripts call. The Linux-only tools (taskset,
+  # uptime's procps) are guarded in-script too, so the same script runs
+  # on aarch64-darwin.
+  runtimeInputs = [
+    goBin
+    pkgs.coreutils
+    pkgs.hostname
+    pkgs.rsync
+    pkgs.openssh
+  ]
+  ++ lib.optionals pkgs.stdenv.isLinux [
+    pkgs.util-linux
+    pkgs.procps
+  ];
+
+  mkBenchApp =
+    name: text:
+    pkgs.writeShellApplication {
+      inherit name;
+      inherit runtimeInputs;
+      inherit text;
+    };
+
+  # Shared prelude: refuse to run outside a checkout, pin the toolchain
+  # environment the same way the sandboxed checks do.
+  benchPrelude = ''
+    if [ ! -d ./gen ]; then
+      echo "run from the repo root: no ./gen under $PWD" >&2
+      exit 2
+    fi
+    export GOTOOLCHAIN=local GOPROXY=off CGO_ENABLED=0
+  '';
+
+  # The acceptance matrix: build the test binary unpinned (so cold
+  # compiles use every core), then run it pinned to one core with
+  # GOMAXPROCS=1. taskset does not exist on darwin; there the
+  # interleaved -test.count rounds absorb scheduler drift instead
+  # (design-benchmarks §9).
+  benchRun = ''
+    run_dir="docs/bench/runs/$(date +%Y%m%d-%H%M)-$(hostname -s)"
+    mkdir -p "$run_dir"
+
+    go version >"$run_dir/environment.txt"
+    uname -a >>"$run_dir/environment.txt"
+    if command -v uptime > /dev/null; then
+      uptime >>"$run_dir/environment.txt" 2>&1
+    fi
+
+    go build ./... 2> >(tee "$run_dir/build.txt" >&2)
+    go test -c -o "$run_dir/gen.test" ./gen/
+
+    if command -v taskset > /dev/null; then
+      runner=(taskset -c 0 "$run_dir/gen.test")
+    else
+      runner=("$run_dir/gen.test")
+    fi
+
+    "''${runner[@]}" \
+      -test.bench . \
+      -test.benchtime 1s \
+      -test.count 10 \
+      -test.cpu 1 \
+      -test.benchmem \
+      | tee "$run_dir/bench.txt"
+  '';
+in
+{
+  bench-gen-smoke = {
+    type = "app";
+    program = "${mkBenchApp "bench-gen-smoke" ''
+      ${benchPrelude}
+      go test ./gen/ -run '^$' -bench . -benchtime 100ms -benchmem
+    ''}/bin/bench-gen-smoke";
+  };
+
+  bench-gen = {
+    type = "app";
+    program = "${mkBenchApp "bench-gen" ''
+      ${benchPrelude}
+      ${benchRun}
+    ''}/bin/bench-gen";
+  };
+
+  sync-m5 = {
+    type = "app";
+    program = "${mkBenchApp "sync-m5" ''
+      rsync -avz --delete \
+        --exclude result \
+        --exclude 'result-*' \
+        --exclude docs/bench/runs \
+        ./ dave-m5:Downloads/stats/
+    ''}/bin/sync-m5";
+  };
+
+  bench-m5 = {
+    type = "app";
+    program = "${mkBenchApp "bench-m5" ''
+      rsync -avz --delete \
+        --exclude result \
+        --exclude 'result-*' \
+        --exclude docs/bench/runs \
+        ./ dave-m5:Downloads/stats/
+
+      ssh dave-m5 'cd Downloads/stats && nix run .#bench-gen'
+
+      # Pull the machine's raw runs back alongside local ones.
+      rsync -avz dave-m5:Downloads/stats/docs/bench/runs/ ./docs/bench/runs/
+    ''}/bin/bench-m5";
+  };
+}

@@ -21,8 +21,8 @@ How this file is used:
 | --- | --- | --- | --- |
 | WP0 | Prerequisites | **Done** | `1bd317b`, `503be13`, `0f5d49c`, `453de9f` |
 | WP1 | `gen` skeleton | **Done** | `c3a9751` |
-| WP2 | Infra + nix apps + aarch64-darwin + m5 track | Not started | — |
-| WP3 | Tier 1 core + tables + oracle + suite 1 | Not started | — |
+| WP2 | Infra + nix apps + aarch64-darwin + m5 track | **Done** | `<WP23>` (shared commit with WP3: harness only fully exercised once real functions exist) |
+| WP3 | Tier 1 core + tables + oracle + suite 1 | **In progress** | functions + tests + benchmarks landed; acceptance runs + `results-phase1.md` pending |
 | WP4 | Tier 1 remainder + suite 2 | Not started | — |
 | WP5 | Tier 2 + suite 3 | Not started | — |
 | WP6 | Tier 3 + suite 4 | Not started | — |
@@ -74,26 +74,45 @@ Verdicts per `docs/design-benchmarks.md` §3. Empty until WP3 lands.
       .#checks.x86_64-linux.{golangci-lint,go-test}`); no public
       functions yet
 
-### WP2 — infrastructure (not started)
+### WP2 — infrastructure (done)
 
-- [ ] `gen/benchdata_test.go` datasets
-- [ ] `gen/benchmark_sink_test.go` sink + AST checker
-- [ ] Arm runner helpers
-- [ ] Micro suite (H6 guard): Convert / Sort / Diff / IsNaN / Loop
-- [ ] `TestGenTier1AllocFree` harness
-- [ ] Nix apps `bench-gen-smoke`, `bench-gen`
-- [ ] Flake `aarch64-darwin`; `go-race` Linux-only
-- [ ] `nix run .#sync-m5` + runbook section below filled in
-- [ ] `nix flake check` green on `l` and on dave-m5
+- [x] `gen/benchdata_test.go` datasets — full 4×5 grid builder, seeded
+      per cell so every arm sees identical data
+- [x] `gen/benchmark_sink_test.go` — sink + AST checker copied verbatim
+      from root; enforces internal (micro) and external benchmarks alike
+- [x] Arm runner helpers (`benchScalar`/`benchIndex`/`benchSlice`,
+      `manualScalar`, `runRoot/…/runPreconv`) with setup-time error
+      validation so no arm silently times the error path
+- [x] Micro suite (H6 guard): `BenchmarkMicroConvertTo/From`, `Sort`,
+      `Diff`, `IsNaN`, `Loop`
+- [x] `assertNoAlloc` harness + `TestGenTier1AllocFree` (six types ×
+      five sizes) + exact-count pins for Median/Mode
+- [x] Nix apps `bench-gen-smoke`, `bench-gen`, `sync-m5`, `bench-m5`
+      (nix/apps.nix); raw runs land in `docs/bench/runs/` (gitignored)
+- [x] Flake `aarch64-darwin` added; `go-race` is now Linux-only via
+      `lib.optionalAttrs` (pkgs.gcc is not in the darwin stdenv)
+- [ ] First `nix flake check` on dave-m5 (with the acceptance run below)
 
-### WP3 — Tier 1 core (not started)
+### WP3 — Tier 1 core (in progress)
 
-- [ ] `Min`, `Max`, `ArgMin`, `ArgMax`, `Sum`, `Mode`, `Median`
-- [ ] Table-driven tests, 12-type matrix, all four case classes
-- [ ] Parity oracle + `TestInputsNotMutated` + `TestNoSharedBacking`
-- [ ] Suite-1 benchmarks (arms N/G/M, P for Median)
-- [ ] `docs/bench/results-phase1.md`, both environments
-- [ ] H1, H2, H5 verdicts recorded above
+- [x] `Min`, `Max`, `ArgMin`, `ArgMax`, `Sum`, `Mode`, `Median` in
+      `gen/` — faithful ports; NaN stop-scan, first-tie, run-tracking
+      and error sentinels byte-identical to root
+- [x] `midpoint`: float path bitwise-matches root's even-length Median
+      (finite `(lo+hi)/2`, overflow `lo/2+hi/2` — exactly its Frexp/Ldexp
+      rescale); integer path truncates toward zero in overflow-free
+      forms, verified at int64/uint64 extremes
+- [x] Table-driven tests, 8-type matrix, all four case classes;
+      `floatOnly`/`signedOnly` row flags handle type-representability
+- [x] Parity oracle over a 60-input corpus (NaNs, infinities,
+      MaxFloat64 pairs, -0, seeded randoms, sorted/reversed) — bitwise
+      `gen.Fn[float64] == stats.Fn`, sentinel-identical errors
+- [x] Purity: inputs never modified; Mode results never alias input
+      (stricter than root, which aliases for single-value inputs —
+      documented deviation on the function)
+- [x] Suite-1 benchmarks, arms N/G/M/P per design §7 naming
+- [ ] Acceptance run on `l` + dave-m5; `docs/bench/results-phase1.md`
+- [ ] H1, H2, H5 verdicts recorded in the scoreboard
 
 ### WP4 — Tier 1 remainder (not started)
 
@@ -138,3 +157,8 @@ files can be traced to conditions.
 | 2026-12-28 | WP0 | `TestRandomFunctionsLeaveGlobalSourceAlone` rewritten off `rand.Seed` (no-op since Go 1.24) — `godebug randautoseed=0` + local-source alignment; the alternative `randseednop=0` pin was rejected because it preserves deprecated behavior the linter correctly flags |
 | 2026-12-28 | WP0 | dave-m5 is an MDM work Mac: benchmark runs are opportunistic, load is disclosed in results, and CI arm64 stays the fallback when the machine is busy |
 | 2026-12-28 | WP1 | Skeleton landed (`c3a9751`); zero public functions, helpers fully tested. One documented deviation: on error the gen API returns T's zero value where root returns NaN — callers must check err either way; stated in the package doc |
+| 2026-12-28 | WP2+WP3 | One commit for both: the arm-runner/bench harness has no consumer until functions exist, and golangci's `unused` correctly fails a harness-only tree. Fixed rather than suppressed |
+| 2026-12-28 | WP3 | `gen.Mode` never aliases its input; root's Mode returns the input itself for single-value inputs. Documented deviation on the function; parity oracle is value-based so it stays green |
+| 2026-12-28 | WP3 | Root's Mode has `make([]float64, 5)` — five zero slots never returned, but the all-distinct path's final append grows past cap 5 and reallocs (one wasted alloc per call). gen keeps it verbatim so float64 parity includes the allocation profile; root-side `make(0, 5)` fix is a candidate upstream PR, noted for WP7 |
+| 2026-12-28 | WP3 | `midpoint` dispatch: NaN probe (`T(math.NaN()) != itself` — only floats hold self-unequal values, covers named types, folded per stencil) into widened plain kernels (float64/int64/uint64). A constrained-helper design (`floatMidpoint[T Float]`) does not compile from a `[T Number]` caller; widened kernels also make float32 exact: two float32s sum exactly in float64 |
+| 2026-12-28 | WP2 | Benchmark matrix keeps all four pre-registered sizes (8/1024/131072/1048576) — no cherry-picking after seeing results; acceptance run ≈ 1 h per machine at count=10 |

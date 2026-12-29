@@ -3,157 +3,147 @@ package gen
 import (
 	"math"
 	"testing"
+
+	"github.com/montanaflynn/stats"
 )
 
-func TestIsNaN(t *testing.T) {
+func TestMidpointFloat(t *testing.T) {
+	inf, ninf := math.Inf(1), math.Inf(-1)
 	tests := []struct {
 		description string
-		value       float64
-		expected    bool
+		lo, hi      float64
+		expected    float64
 	}{
-		{"positive: a NaN is NaN", math.NaN(), true},
-		{"negative: one is not NaN", 1, false},
-		{"boundary: zero is not NaN", 0, false},
-		{"boundary: infinity is not NaN", math.Inf(1), false},
-		{"corner: negative infinity is not NaN", math.Inf(-1), false},
-		{"corner: negative zero is not NaN", math.Copysign(0, -1), false},
+		{"positive: simple pair", 1, 2, 1.5},
+		{"boundary: equal values", 5, 5, 5},
+		{"boundary: zeros of both signs", math.Copysign(0, -1), 0, 0},
+		{"corner: same-sign overflow halves first", math.MaxFloat64, math.MaxFloat64, math.MaxFloat64},
+		{"corner: negative overflow halves first", -math.MaxFloat64, -math.MaxFloat64, -math.MaxFloat64},
+		{"corner: opposite extremes cancel", -math.MaxFloat64, math.MaxFloat64, 0},
+		{"corner: subnormals", 0, math.SmallestNonzeroFloat64, math.SmallestNonzeroFloat64 / 2},
+		{"corner: positive infinities", inf, inf, inf},
+		{"corner: negative infinities", ninf, ninf, ninf},
+		{"corner: mixed infinities make NaN", ninf, inf, math.NaN()},
+		{"corner: -Inf below finite", ninf, 1, ninf},
+		{"corner: finite below Inf", 1, inf, inf},
 	}
-	// One instantiation per class: floats where NaN exists, and a
-	// representative integer where it cannot. The all-types matrix is
-	// covered by compile-time instantiation in TestIsNaNAllTypes.
 	for _, tc := range tests {
-		if got := isNaN(tc.value); got != tc.expected {
-			t.Errorf("isNaN(float64 %v) = %v, expected %v (%s)",
-				tc.value, got, tc.expected, tc.description)
+		got := midpoint(tc.lo, tc.hi)
+		if isNaN(got) != isNaN(tc.expected) || (!isNaN(got) && got != tc.expected) {
+			t.Errorf("midpoint(%v, %v) = %v, expected %v (%s)",
+				tc.lo, tc.hi, got, tc.expected, tc.description)
 		}
-	}
-	if isNaN(uint32(42)) {
-		t.Error("isNaN(uint32) must never be true: no NaN exists")
 	}
 }
 
-func TestIsInf(t *testing.T) {
+// TestMidpointFloatRootParity pins the bitwise claim on the package:
+// the midpoint equals the root package's Mean of the same two
+// values, including its overflow rescale path.
+func TestMidpointFloatRootParity(t *testing.T) {
+	pairs := [][2]float64{
+		{1, 2}, {3, 4}, {1e308, 1e308}, {-1e308, -1e308},
+		{-math.MaxFloat64, math.MaxFloat64},
+		{math.MaxFloat64, math.MaxFloat64},
+		{-math.MaxFloat64, -math.MaxFloat64},
+		{math.Inf(1), math.Inf(1)}, {math.Inf(-1), math.Inf(-1)},
+		{math.Inf(-1), math.Inf(1)}, {math.Inf(-1), 0}, {0, math.Inf(1)},
+		{math.SmallestNonzeroFloat64, math.MaxFloat64},
+		{0.1, 0.3}, {1e-300, 1e300},
+	}
+	for _, p := range pairs {
+		want, err := stats.Mean(stats.Float64Data{p[0], p[1]})
+		if err != nil {
+			t.Fatalf("root Mean on %v: %v", p, err)
+		}
+		got := midpoint(p[0], p[1])
+		if math.Float64bits(got) != math.Float64bits(want) {
+			t.Errorf("midpoint(%v, %v) = %v (%x), root Mean = %v (%x)",
+				p[0], p[1], got, math.Float64bits(got), want, math.Float64bits(want))
+		}
+	}
+}
+
+func TestMidpointInt(t *testing.T) {
 	tests := []struct {
 		description string
-		value       float64
-		posInf      bool
-		negInf      bool
+		lo, hi      int64
+		expected    int64 // true midpoint rounded toward zero
 	}{
-		{"positive infinity", math.Inf(1), true, false},
-		{"negative infinity", math.Inf(-1), false, true},
-		{"finite positive", math.MaxFloat64, false, false},
-		{"finite negative", -math.MaxFloat64, false, false},
-		{"zero", 0, false, false},
+		{"positive: odd span rounds down", 3, 4, 3},
+		{"positive: even span exact", 2, 4, 3},
+		{"positive: equal values", 7, 7, 7},
+		{"negative: odd span rounds toward zero", -4, -3, -3},
+		{"negative: even span exact", -4, -2, -3},
+		{"negative: equal values", -5, -5, -5},
+		{"mixed: positive result", -1, 2, 0},
+		{"mixed: rounds toward zero at -0.5", -2, 1, 0},
+		{"mixed: rounds toward zero at 0.5", -1, 2, 0},
+		{"mixed: exact", -2, 3, 0},
+		{"mixed: wide span", -100, 99, 0},
+		{"boundary: int64 extremes mixed", math.MinInt64, math.MaxInt64, 0},
+		{"corner: near max same sign", math.MaxInt64 - 2, math.MaxInt64, math.MaxInt64 - 1},
+		{"corner: near min same sign", math.MinInt64, math.MinInt64 + 2, math.MinInt64 + 1},
+		{"corner: full negative span", math.MinInt64, -1, math.MinInt64 / 2},
 	}
 	for _, tc := range tests {
-		if got := isPosInf(tc.value); got != tc.posInf {
-			t.Errorf("isPosInf(%v) = %v, expected %v (%s)",
-				tc.value, got, tc.posInf, tc.description)
-		}
-		if got := isNegInf(tc.value); got != tc.negInf {
-			t.Errorf("isNegInf(%v) = %v, expected %v (%s)",
-				tc.value, got, tc.negInf, tc.description)
+		if got := midpoint(tc.lo, tc.hi); got != tc.expected {
+			t.Errorf("midpoint(%d, %d) = %d, expected %d (%s)",
+				tc.lo, tc.hi, got, tc.expected, tc.description)
 		}
 	}
 }
 
-// TestIsInfIntegerBounds covers the conversion subtlety: every
-// integer extreme converts to a finite float64, so no integer can be
-// mistaken for an infinity. uint64's max is the widest case.
-func TestIsInfIntegerBounds(t *testing.T) {
-	var maxU64 uint64 = math.MaxUint64
-	var minI64 int64 = math.MinInt64
-	var maxI64 int64 = math.MaxInt64
-	if isPosInf(maxU64) || isNegInf(maxU64) {
-		t.Error("uint64 max must not read as infinite")
+// TestMidpointIntExtremeSpan verifies overflow-free computation at
+// every sign combination of int64's extremes, where the naive
+// (lo+hi)/2 wraps.
+func TestMidpointIntExtremeSpan(t *testing.T) {
+	minV, maxV := math.MinInt64, math.MaxInt64
+	if got := midpoint(minV, minV); got != minV {
+		t.Errorf("midpoint(min, min) = %d, expected %d", got, minV)
 	}
-	if isPosInf(maxI64) || isNegInf(maxI64) {
-		t.Error("int64 max must not read as infinite")
+	if got := midpoint(maxV, maxV); got != maxV {
+		t.Errorf("midpoint(max, max) = %d, expected %d", got, maxV)
 	}
-	if isPosInf(minI64) || isNegInf(minI64) {
-		t.Error("int64 min must not read as infinite")
+	// min+max = -1 exactly, /2 toward zero = 0... -1/2 = 0 in Go
+	if got := midpoint(minV, maxV); got != (minV+maxV)/2 {
+		t.Errorf("midpoint(min, max) = %d, expected %d", got, (minV+maxV)/2)
 	}
-}
-
-func TestToFromF64(t *testing.T) {
-	tests := []struct {
-		description string
-		input       []uint32
-		expected    []uint32 // round trip is exact below 2^53
-	}{
-		{"positive: typical values round trip", []uint32{0, 1, 42, 4294967295}, []uint32{0, 1, 42, 4294967295}},
-		{"boundary: empty converts to empty", nil, nil},
-		{"boundary: single element", []uint32{7}, []uint32{7}},
-	}
-	for _, tc := range tests {
-		f := toF64(tc.input)
-		if len(f) != len(tc.input) {
-			t.Fatalf("toF64 length %d, expected %d (%s)", len(f), len(tc.input), tc.description)
-		}
-		got := fromF64[uint32](f)
-		if len(got) != len(tc.expected) {
-			t.Fatalf("fromF64 length %d, expected %d (%s)", len(got), len(tc.expected), tc.description)
-		}
-		for i := range got {
-			if got[i] != tc.expected[i] {
-				t.Errorf("round trip [%d] = %d, expected %d (%s)",
-					i, got[i], tc.expected[i], tc.description)
-			}
-		}
+	// Same-sign near-extreme: max-1 and max; (2*max-1)/2 wraps in
+	// the naive form, the difference form does not.
+	if got := midpoint(maxV-1, maxV); got != maxV-1 {
+		t.Errorf("midpoint(max-1, max) = %d, expected %d", got, maxV-1)
 	}
 }
 
-// TestFromF64Truncation pins the package's single rounding rule:
-// fractional results round toward zero for integer targets.
-func TestFromF64Truncation(t *testing.T) {
-	tests := []struct {
-		description string
-		input       []float64
-		expected    []int32
-	}{
-		{"positive fraction truncates down", []float64{1.9}, []int32{1}},
-		{"negative fraction truncates up", []float64{-1.9}, []int32{-1}},
-		{"boundary: exactly half truncates toward zero", []float64{1.5}, []int32{1}},
-		{"corner: negative half truncates toward zero", []float64{-1.5}, []int32{-1}},
-		{"corner: zero stays zero", []float64{0.5}, []int32{0}},
+// TestMidpointUnsigned verifies the non-negative path, including the
+// full-span case where a naive subtraction would be fine but the
+// sum form would wrap.
+func TestMidpointUnsigned(t *testing.T) {
+	var max uint64 = math.MaxUint64
+	if got := midpoint(max, max); got != max {
+		t.Errorf("midpoint(max, max) = %d, expected %d", got, max)
 	}
-	for _, tc := range tests {
-		got := fromF64[int32](tc.input)
-		for i := range got {
-			if got[i] != tc.expected[i] {
-				t.Errorf("fromF64[int32](%v)[%d] = %d, expected %d (%s)",
-					tc.input, i, got[i], tc.expected[i], tc.description)
-			}
-		}
+	if got := midpoint(max-2, max); got != max-1 {
+		t.Errorf("midpoint(max-2, max) = %d, expected %d", got, max-1)
+	}
+	if got := midpoint(uint64(0), uint64(5)); got != 2 {
+		t.Errorf("midpoint(0, 5) = %d, expected 2", got)
 	}
 }
 
-// TestConvertFloat32SingleRounding: float32 targets round exactly
-// once, so fromF64 matches a direct float32 conversion.
-func TestConvertFloat32SingleRounding(t *testing.T) {
-	inputs := []float64{1e-45, 3.4e38, 0.1, math.Pi, 1e300}
-	got := fromF64[float32](inputs)
-	for i, v := range inputs {
-		if float64(got[i]) != float64(float32(v)) {
-			t.Errorf("fromF64[float32](%v) = %v, expected %v", v, got[i], float32(v))
-		}
+func TestIsFloatType(t *testing.T) {
+	if !isFloatType[float64]() || !isFloatType[float32]() {
+		t.Error("float types must be detected")
 	}
-}
-
-// TestConstraintInstantiations compiles the constraint set against
-// named types, which is what the ~ tokens in constraints.go buy.
-type celsius float64
-type count uint32
-
-func TestNamedTypeInstantiations(t *testing.T) {
-	if isNaN(celsius(1)) {
-		t.Error("isNaN on a named float type must work")
+	if isFloatType[int32]() || isFloatType[uint64]() {
+		t.Error("integer types must not be detected as float")
 	}
-	if isPosInf(count(1)) {
-		t.Error("isPosInf on a named integer type must work and be false")
+	type celsius float64
+	type count uint32
+	if !isFloatType[celsius]() {
+		t.Error("named float types must be detected as float")
 	}
-	f := toF64([]count{1, 2, 3})
-	if len(f) != 3 || f[1] != 2 {
-		t.Errorf("toF64 on a named integer type = %v", f)
+	if isFloatType[count]() {
+		t.Error("named integer types must not be detected as float")
 	}
 }
