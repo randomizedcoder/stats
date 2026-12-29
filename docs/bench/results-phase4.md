@@ -106,11 +106,15 @@ conversion cannot take an aliasing fast path:
 types over distinct named element structs, so converting between
 them is a mandatory field-wise copy, twice (in and out). The
 monomorphic loops (`638d9bc`) removed the shape-stencil tax but
-not the copies — +44% at n=1k pre- and post-fix, within noise of
-each other. This is the delegation cost of a struct-typed family,
-disclosed as the design's boundary rather than papered over: the
-values and error semantics are root's, and the allocation profile
-is root's plus exactly the two series copies.
+not the copies — measured +44.0% at n=1k with the dispatch inert
+(the first switch cased on `[]Coordinate[float64]`, which never
+matches a `Series[float64]` dynamic type — fixed and re-measured:
++44.6%, `runs/20261229-1014-dave-m5`; within noise of the inert
+version, confirming the copies dominate). This is the delegation
+cost of a struct-typed family, disclosed as the design's boundary
+rather than papered over: the values and error semantics are
+root's, and the allocation profile is root's plus exactly the two
+series copies.
 
 **Case study post-fix:** median-of-uint32 −21…−47% (stable across
 pre/post-fix — Tier 1 unaffected by the converter changes);

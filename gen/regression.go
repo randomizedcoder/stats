@@ -16,14 +16,16 @@ func seriesToF64[T Float](s Series[T]) stats.Series {
 	// (results-phase4.md): the generic struct conversion pays the
 	// shape-stencil tax per element; the float64 case is a plain
 	// field copy. Named float types fall back to the generic loop.
+	// The cases match the named types: a Series[float64] value's
+	// dynamic type is Series[float64], not []Coordinate[float64].
 	switch c := any(s).(type) {
-	case []Coordinate[float64]:
+	case Series[float64]:
 		out := make(stats.Series, len(c))
 		for i, p := range c {
 			out[i] = stats.Coordinate{X: p.X, Y: p.Y}
 		}
 		return out
-	case []Coordinate[float32]:
+	case Series[float32]:
 		out := make(stats.Series, len(c))
 		for i, p := range c {
 			out[i] = stats.Coordinate{X: float64(p.X), Y: float64(p.Y)}

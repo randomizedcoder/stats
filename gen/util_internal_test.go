@@ -202,3 +202,92 @@ func TestFastPathZeroAlloc(t *testing.T) {
 		t.Errorf("Mean[float64] allocated %v times per call; the fast path should make it 0", allocs)
 	}
 }
+
+// TestConvertAllPredeclaredTypes covers every monomorphic
+// conversion loop for all twelve predeclared numeric types, both
+// directions. CI enforces 100% statement coverage; these helpers
+// exist per type precisely so each is a real, executed path.
+
+// runConvert checks toF64's monomorphic loop for one type.
+func runConvert[T Number](t *testing.T, in []T) {
+	t.Helper()
+	conv := toF64(in)
+	if len(conv) != len(in) {
+		t.Fatalf("toF64 length mismatch: %d vs %d", len(conv), len(in))
+	}
+	for i, v := range in {
+		if conv[i] != float64(v) {
+			t.Fatalf("toF64[%d] = %v, expected %v", i, conv[i], float64(v))
+		}
+	}
+}
+
+func TestConvertAllPredeclaredTypes(t *testing.T) {
+	t.Run("float64", func(t *testing.T) { runConvert(t, []float64{1.5, -2.5}) })
+	t.Run("float32", func(t *testing.T) { runConvert(t, []float32{1.5, -2.5}) })
+	t.Run("int", func(t *testing.T) { runConvert(t, []int{7, -3}) })
+	t.Run("int8", func(t *testing.T) { runConvert(t, []int8{7, -3}) })
+	t.Run("int16", func(t *testing.T) { runConvert(t, []int16{700, -300}) })
+	t.Run("int32", func(t *testing.T) { runConvert(t, []int32{70000, -30000}) })
+	t.Run("int64", func(t *testing.T) { runConvert(t, []int64{1 << 40, -(1 << 40)}) })
+	t.Run("uint", func(t *testing.T) { runConvert(t, []uint{7, 1 << 40}) })
+	t.Run("uint8", func(t *testing.T) { runConvert(t, []uint8{7, 255}) })
+	t.Run("uint16", func(t *testing.T) { runConvert(t, []uint16{7, 65535}) })
+	t.Run("uint32", func(t *testing.T) { runConvert(t, []uint32{7, 1 << 31}) })
+	t.Run("uint64", func(t *testing.T) { runConvert(t, []uint64{7, 1 << 63}) })
+
+	// fromF64 direction: every target type once, checking the
+	// truncation rule (round toward zero) where fractional.
+	fromRows := []struct {
+		description string
+		expected    any
+		check       func() bool
+	}{
+		{"float64 exact", 1.5, func() bool { g := fromF64[float64]([]float64{1.9}); return g[0] == 1.9 }},
+		{"float32 exact", float32(1.9), func() bool { g := fromF64[float32]([]float64{1.9}); return g[0] == float32(1.9) }},
+		{"int truncates", 1, func() bool { g := fromF64[int]([]float64{1.9}); return g[0] == 1 }},
+		{"int8 truncates", int8(1), func() bool { g := fromF64[int8]([]float64{1.9}); return g[0] == 1 }},
+		{"int16 truncates", int16(1), func() bool { g := fromF64[int16]([]float64{1.9}); return g[0] == 1 }},
+		{"int32 truncates", int32(1), func() bool { g := fromF64[int32]([]float64{1.9}); return g[0] == 1 }},
+		{"int64 truncates", int64(1), func() bool { g := fromF64[int64]([]float64{1.9}); return g[0] == 1 }},
+		{"uint truncates", uint(1), func() bool { g := fromF64[uint]([]float64{1.9}); return g[0] == 1 }},
+		{"uint8 truncates", uint8(1), func() bool { g := fromF64[uint8]([]float64{1.9}); return g[0] == 1 }},
+		{"uint16 truncates", uint16(1), func() bool { g := fromF64[uint16]([]float64{1.9}); return g[0] == 1 }},
+		{"uint32 truncates", uint32(1), func() bool { g := fromF64[uint32]([]float64{1.9}); return g[0] == 1 }},
+		{"uint64 truncates", uint64(1), func() bool { g := fromF64[uint64]([]float64{1.9}); return g[0] == 1 }},
+	}
+	for _, row := range fromRows {
+		if !row.check() {
+			t.Errorf("fromF64[%s]: got something else, expected %v", row.description, row.expected)
+		}
+	}
+}
+
+// TestConvertNamedTypeFallback covers the generic loops that named
+// types take when no monomorphic case matches.
+func TestConvertNamedTypeFallback(t *testing.T) {
+	type celsius float64
+	conv := toF64([]celsius{1.5, 2.5})
+	if conv[0] != 1.5 || conv[1] != 2.5 {
+		t.Fatalf("toF64[celsius] = %v", conv)
+	}
+	back := fromF64[celsius]([]float64{1.5, 2.5})
+	if back[0] != 1.5 || back[1] != 2.5 {
+		t.Fatalf("fromF64[celsius] = %v", back)
+	}
+}
+
+// TestSeriesConvertNamedTypeFallback covers the generic series
+// conversion loops for named float types.
+func TestSeriesConvertNamedTypeFallback(t *testing.T) {
+	type temp float32
+	in := Series[temp]{{X: 1, Y: 2}, {X: 3, Y: 4}}
+	f64 := seriesToF64(in)
+	if len(f64) != 2 || f64[0].X != 1 || f64[1].Y != 4 {
+		t.Fatalf("seriesToF64[temp] = %v", f64)
+	}
+	back := seriesFromF64[temp](f64)
+	if len(back) != 2 || back[0].X != 1 || back[1].Y != 4 {
+		t.Fatalf("seriesFromF64[temp] = %v", back)
+	}
+}

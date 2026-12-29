@@ -448,6 +448,7 @@ func TestMovingFamilies(t *testing.T) {
 		{"min rolls over window", []float64{3, 1, 2, 5}, 2, []float64{1, 1, 2}, nil, false, false, "MovingMin"},
 		{"max rolls over window", []float64{3, 1, 2, 5}, 2, []float64{3, 2, 5}, nil, false, false, "MovingMax"},
 		{"sum rolls over window", []float64{3, 1, 2, 5}, 2, []float64{4, 3, 7}, nil, false, false, "MovingSum"},
+		{"empty input errors (every family)", nil, 1, nil, stats.ErrEmptyInput, false, false, ""},
 		{"window n min", []float64{3, 1, 2}, 3, []float64{1}, nil, false, false, "MovingMin"},
 		{"window n max", []float64{3, 1, 2}, 3, []float64{3}, nil, false, false, "MovingMax"},
 		{"window n sum", []float64{3, 1, 2}, 3, []float64{6}, nil, false, false, "MovingSum"},
