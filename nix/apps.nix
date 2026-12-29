@@ -56,8 +56,8 @@ let
   # compiles use every core), then run it pinned to one core with
   # GOMAXPROCS=1. taskset does not exist on darwin; there the
   # interleaved -test.count rounds absorb scheduler drift instead
-  # (design-benchmarks §9).
-  benchRun = ''
+  # (design-benchmarks §9). The bench pattern selects the suite(s).
+  benchRun = benchPat: ''
     run_dir="docs/bench/runs/$(date +%Y%m%d-%H%M)-$(hostname -s)"
     mkdir -p "$run_dir"
 
@@ -65,6 +65,9 @@ let
     uname -a >>"$run_dir/environment.txt"
     if command -v uptime > /dev/null; then
       uptime >>"$run_dir/environment.txt" 2>&1
+    fi
+    if [ -n "''${BENCH_PHASE:-}" ]; then
+      echo "phase: $BENCH_PHASE" >>"$run_dir/environment.txt"
     fi
 
     go build ./... 2> >(tee "$run_dir/build.txt" >&2)
@@ -82,7 +85,7 @@ let
 
     "''${runner[@]}" \
       -test.run '^$' \
-      -test.bench . \
+      -test.bench "${benchPat}" \
       -test.benchtime 1s \
       -test.count 10 \
       -test.cpu 1 \
@@ -103,8 +106,32 @@ in
     type = "app";
     program = "${mkBenchApp "bench-gen" ''
       ${benchPrelude}
-      ${benchRun}
+      ${benchRun "."}
     ''}/bin/bench-gen";
+  };
+
+  # Phase 4+6: Tier 3 suite, the case study, and the one-time
+  # 12-type matrix — everything the suites 1-3 acceptance binaries
+  # predate.
+  bench-gen-t3 = {
+    type = "app";
+    program = "${mkBenchApp "bench-gen-t3" ''
+      ${benchPrelude}
+      export BENCH_PHASE="suites 4+6+matrix"
+      ${benchRun "^(BenchmarkGen(Entropy|Sigmoid|SoftMax|Correlation|Spearman|KendallTau|AutoCorrelation|LinearRegression)|BenchmarkCaseStudy|BenchmarkMatrix)"}
+    ''}/bin/bench-gen-t3";
+  };
+
+  # Suite 3 alone — the post-fix re-run arm: the H4 fast-path and
+  # monomorphic-loop changes only affect this suite's arms, so the
+  # re-run measures exactly the affected cells (results-phase3.md).
+  bench-gen-s3 = {
+    type = "app";
+    program = "${mkBenchApp "bench-gen-s3" ''
+      ${benchPrelude}
+      export BENCH_PHASE="suite-3 post-fix"
+      ${benchRun "^BenchmarkGen(Mean|Variance|StandardDeviation|Covariance|WeightedMean|PercentileT2|Quartile|InterQuartileRange|Midhinge|Trimean|MedianAbsoluteDeviation)/"}
+    ''}/bin/bench-gen-s3";
   };
 
   sync-m5 = {

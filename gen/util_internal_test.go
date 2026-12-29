@@ -147,3 +147,58 @@ func TestIsFloatType(t *testing.T) {
 		t.Error("named integer types must not be detected as float")
 	}
 }
+
+// TestFastPathIdentity pins the float64 fast path in the converters
+// (design-generics §3.6, pulled after phase 3's H4 gate breach):
+// toF64/fromF64 pass float64 slices through with no copy, so Tier 2/3
+// gen[float64] costs nothing over root. Named float types keep the
+// copy path — []celsius is not []float64.
+func TestFastPathIdentity(t *testing.T) {
+	data := []float64{1, 2, 3}
+	converted := toF64(data)
+	if &converted[0] != &data[0] {
+		t.Error("toF64[float64] must alias its input, not copy it")
+	}
+	back := fromF64[float64](converted)
+	if &back[0] != &data[0] {
+		t.Error("fromF64[float64] must alias its input, not copy it")
+	}
+
+	type celsius float64
+	named := []celsius{1, 2, 3}
+	copied := toF64(named)
+	named[0] = 9
+	if copied[0] != 1 {
+		t.Error("toF64[celsius] must copy: mutating the input changed the conversion")
+	}
+	roundTripped := fromF64[celsius](copied)
+	copied[0] = 9
+	if roundTripped[0] != 1 {
+		t.Error("fromF64[celsius] must copy back: mutating the float64 view changed the result")
+	}
+
+	ints := []int32{1, 2, 3}
+	intConverted := toF64(ints)
+	ints[0] = 9
+	if intConverted[0] != 1 {
+		t.Error("toF64[int32] must copy: mutating the input changed the conversion")
+	}
+}
+
+// TestFastPathZeroAlloc pins the consequence: a scan-class Tier 2
+// delegation in float64 allocates nothing beyond what root does —
+// here, nothing at all, matching root's Mean.
+func TestFastPathZeroAlloc(t *testing.T) {
+	data := make([]float64, 1024)
+	for i := range data {
+		data[i] = float64(i)
+	}
+	allocs := testing.AllocsPerRun(100, func() {
+		if _, err := Mean(data); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if allocs != 0 {
+		t.Errorf("Mean[float64] allocated %v times per call; the fast path should make it 0", allocs)
+	}
+}

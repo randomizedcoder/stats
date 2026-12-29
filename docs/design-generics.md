@@ -328,6 +328,10 @@ with two tiny helpers (`gen/convert.go`):
 
 ```go
 func toF64[T Number](in []T) stats.Float64Data {
+	// float64 fast path (see below)
+	if f, ok := any(in).([]float64); ok {
+		return f
+	}
 	out := make(stats.Float64Data, len(in))
 	for i, v := range in {
 		out[i] = float64(v)
@@ -335,7 +339,7 @@ func toF64[T Number](in []T) stats.Float64Data {
 	return out
 }
 
-func fromF64[T Number](in []float64) []T { /* the mirror image */ }
+func fromF64[T Number](in []float64) []T { /* the mirror image, fast path included */ }
 ```
 
 Why this beats porting the algorithms:
@@ -344,19 +348,47 @@ Why this beats porting the algorithms:
    subnormal `math.Log` workaround, the scaled variance, the
    percentile 4-ulp fix. A generic reimplementation would re-derive
    them, and every future upstream fix would have to be applied twice.
-2. **Parity by construction for `T = float64`**: converting
-   `[]float64` to `Float64Data` is a copy, the kernel is the root
-   code, converting back is a no-op. The parity oracle (§5.4) turns
-   that into a test guarantee.
+2. **Parity by construction for `T = float64`**: the fast path
+   below passes the slice through with no copy, the kernel is the
+   root code, converting back is a no-op. The parity oracle (§5.4)
+   turns that into a test guarantee.
 3. **Errors are the root sentinels**, so `errors.Is` behavior is
    identical.
 
+**The float64 fast path (added after phase 3; see
+results-phase3.md).** The original converters always copied, and
+the pre-registered H4 gate (Tier 2 `gen[float64]` ≤ root + 15% at
+n = 1k) failed on the scan-class delegations: `Mean` +158%,
+`Variance` +58%, `StdDev` +49%, `WeightedMean` +307% at n = 1024 —
+the conversion copies dominated the kernel. The lever the benchmark
+design pre-registered for exactly this outcome is now pulled:
+`toF64`/`fromF64` detect `T = float64` (exactly — named types with
+float64 underlying type still take the copy path, since `[]MyFloat`
+is not `[]float64`) and pass the slice through. Tier 2/3
+`gen[float64]` then costs nothing over root, and the allocation
+profile is byte-identical by construction instead of by effort.
+Non-float types are unaffected: their conversion is the honest
+Tier 2 cost, and H3 measures it against the manual equivalent.
+
+**Monomorphic element loops (same phase).** The H3 scan cells
+measured `gen[uint32]` +4…+19% over the manual arm for nominally
+identical work. Disassembly of the acceptance binary found the
+cause: generic functions are compiled per GC *shape*, not per
+type, so `float64(v)` inside a `[T]` loop becomes a per-element
+sign test plus a halve-convert-double sequence shared across the
+whole 64-bit shape. `toF64`/`fromF64` therefore dispatch once per
+call — a type switch on the slice — to monomorphic loops for every
+predeclared type, and fall back to the generic loop for named
+types. Conversions are correctly rounded on every path, so parity
+is unchanged; only the code shape differs.
+
 Costs, accepted and documented:
 
-- One `O(n)` allocation per call to convert in. Benchmarked (§5.5);
-  expected to be noise next to the statistic itself (the root
-  functions already allocate: `sortedCopy` in `Median`,
-  `Percentile`, `Mode`, `Quartile`, `Rank`, …).
+- One `O(n)` allocation per call to convert in — for non-float64
+  types only, after the fast path. Benchmarked (§5.5); expected to
+  be noise next to the statistic itself (the root functions already
+  allocate: `sortedCopy` in `Median`, `Percentile`, `Mode`,
+  `Quartile`, `Rank`, …).
 - `int64`/`uint64` values above 2^53 round in the conversion. This is
   the one real precision limit and it is prominent in the package
   doc: **Tier 1 functions are exact for all types at all magnitudes;
