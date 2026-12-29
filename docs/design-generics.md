@@ -588,18 +588,28 @@ truncation rule for anything that reaches `float64` kernels.
 
 ### 5.5 Benchmarks
 
-`gen/benchmark_test.go`, mirroring the root's benchmark style plus the
-conversion overhead:
+The full benchmark design — hypotheses, acceptance criteria, arms,
+datasets, methodology and reporting — is `docs/design-benchmarks.md`
+(companion to this document). Summary of what it establishes:
 
-- `BenchmarkGenMean[uint32]` vs `stats.Mean` on the same data via a
-  manual pre-converted copy — isolates the wrapper cost.
-- `BenchmarkGenMedian[uint32]` vs the manual convert-`stats.Median`-
-  convert-back idiom users write today — the ergonomic win measured.
-- `BenchmarkGenMedian[float64]` vs root — must be within noise (copy
-  + call + no-op convert back).
-- Allocation counts asserted stable via `testing.AllocsPerRun` smoke
-  tests, so a future edit can't silently add per-element allocations
-  to a Tier 1 loop.
+- **Four arms per statistic**: root float64 (arm N, upstream's
+  benchmarks untouched), generic across the type matrix (arm G), the
+  manual convert-call-convert pipeline users write today (arm M),
+  and a pre-converted exploratory arm (arm P) for the cache-effect
+  question.
+- **Acceptance-gated hypotheses**: Tier 1 `[T]` must beat the manual
+  pipeline (H1) and allocate nothing (H5); Tier 1 `[float64]` and
+  Tier 2 `[any T]` must match root/manual within noise (H2, H3);
+  the Tier 2 `[float64]` conversion copy is quantified, not hidden
+  (H4, with a known identity fast-path lever if it exceeds the
+  criterion).
+- **Measured theory, not folklore**: the zero-overhead of arithmetic
+  on type parameters was verified on this toolchain (per-type
+  stencils with direct machine ops, `go tool nm` evidence) and gets a
+  permanent regression-guard micro-suite (H6).
+- Allocation counts asserted via `testing.AllocsPerRun` smoke tests,
+  so a future edit can't silently add per-element allocations to a
+  Tier 1 loop.
 
 ### 5.6 What runs where
 
