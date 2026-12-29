@@ -265,6 +265,10 @@ files can be traced to conditions.
 | 2026-12-29 | WP4/7 | LinearRegression +44% is structural, not fixable inside the contract: `gen.Series` and `stats.Series` are distinct named types over distinct named element structs, so each conversion is a mandatory field-wise copy, twice. First fix attempt was inert (the switch cased on `[]Coordinate[float64]`, which never matches a `Series[float64]` dynamic type) — caught by CI's 100%-coverage gate, fixed, re-measured: +44.6%, within noise of the inert version, confirming copies dominate. Disclosed as the delegation boundary |
 | 2026-12-29 | WP7 | CI's `check-coverage.sh` requires every statement covered — gen was at 88.3%. Table-driven conversion tests now cover all twelve monomorphic loops both directions, the named-type fallbacks, and the moving families' empty-input paths: gen at 100.0% (`4b3615a`) |
 
+| 2026-12-29 | WP7 | Compile-time note measured on m5 (cold GOCACHE, 3 runs): gen adds ~0.12 s (~9%) to a cold fork build; a downstream app importing gen with one instantiation ties root-only (both compile the same root chain). DOCUMENTATION.md left untouched — godoc2md no longer ships in x/pkgsite and the fork changes no root doc comments (`results-compile.md`) |
+| 2026-12-29 | WP7 | Upstream PR file classification recorded: root production code has a zero diff; the PR carries gen/ + go.mod floor + the two justified root-test rewrites + the two-line CI version bump. Coverage gate + arm64 matrix are upstream's own CI — gen at 100% is a PR requirement, now met. `Mode` alloc fix stays a separate small PR |
+| 2026-12-29 | WP7 | l post-fix pass queued: when the phase-4 run reports PASS, `bench-gen-s3` → `bench-gen-t3fix` → `bench-gen-matrix` run sequentially (`/tmp/queue-l-postfix.sh`) |
+
 ## Post-run log 2026-12-29
 
 | Date | What ran | Load (uptime) | Result artifact |
