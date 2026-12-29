@@ -11,7 +11,7 @@ reduced type matrix ({float64, uint32, int64} + `root` +
 | --- | --- | --- |
 | Artifact | `runs/20261228-2204-l` | `runs/20261228-2246-dave-m5` |
 | Rows (whole run) | 148 suite-2 cells × 10 = 1480 rows (6910 rows total incl. suites 1+3) | pending |
-| Load | idle | pending |
+| Load | **load 35.90 at start (5-min 36.94, 15-min 37.27)** — heavily loaded (1.5× threads). Cells with a benchstat interval ≥ ±10 % are inconclusive on l — see `load-audit.md`; a clean suite-1/2 re-run is queued | load 2.62 at start, falling |
 
 **Design coverage note:** Euclidean/Manhattan/Minkowski distances and
 the Sample family are not benchmark families — they share

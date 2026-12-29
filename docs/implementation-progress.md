@@ -225,10 +225,10 @@ files can be traced to conditions.
 | Date | What ran | Load (uptime) | Result artifact |
 | --- | --- | --- | --- |
 | 2026-12-28 | Repo synced by hand (rsync, pre-WP2) — not a benchmark run | — | — |
-| 2026-12-28 19:57–21:34 | Suite-1 acceptance (Tier 1 core + micro), count=10, `l` | idle | `docs/bench/runs/20261228-1957-l` |
+| 2026-12-28 19:57–21:34 | Suite-1 acceptance (Tier 1 core + micro), count=10, `l` | **load 14.88 at start (15-min 17.01)** — not idle, see `load-audit.md` | `docs/bench/runs/20261228-1957-l` |
 | 2026-12-28 19:59–21:3x | Suite-1 acceptance (Tier 1 core + micro), count=10, dave-m5 | load 5.29 falling (2.81/5m) — disclosed in results | `docs/bench/runs/20261228-1959-dave-m5` |
-| 2026-12-28 22:04– (in flight) | Suites 1+2+3 acceptance, count=10, `l` (binary predates suites 4–6) | idle | `docs/bench/runs/20261228-2204-l` |
-| 2026-12-28 22:46– (in flight) | Suites 1+2+3+4, matrix, case study, count=10, dave-m5 | to be disclosed | `docs/bench/runs/20261228-2246-dave-m5` |
+| 2026-12-28 22:04–00:29 | Suites 1+2+3 acceptance, count=10, `l` (binary predates suites 4–6) — PASS | **load 35.90 at start (15-min 37.27)** — heavily loaded, see `load-audit.md` | `docs/bench/runs/20261228-2204-l` |
+| 2026-12-28 22:46–07:33 | Suites 1+2+3+4, matrix, case study, count=10, dave-m5 — PASS | load 2.62 falling | `docs/bench/runs/20261228-2246-dave-m5` |
 
 ## Decisions & deviations log
 
@@ -274,15 +274,21 @@ files can be traced to conditions.
 | 2026-12-29 | WP0 | `nix flake check` on dave-m5 (aarch64-darwin column): all checks green — go-test, go-vet, go-race, gofmt, golangci-lint, nix-fmt. The `--all-systems` x86_64-linux rows cancel on darwin (no emulation); that column is validated natively on `l`. Re-verification of `l` queued after tonight's benchmark passes |
 | 2026-12-29 | WP7 | PR description drafted (`docs/pr-description.md`) with the case-study table, final scoreboard, deviations (each verified against its actual doc comment — the Mode aliasing row was initially inverted and corrected), and structural costs disclosed. `l`'s post-fix columns marked PENDING |
 
+| 2026-12-29 | WP7 | **Load disclosure corrected.** Every `l` run was labelled "idle" in the results docs and this log, but each run's `environment.txt` recorded otherwise: phase 1 started at load 14.88, phases 2–3 at **35.90** (1.5× threads), phase 4 at 6.04. A background qemu VM (up since 12-28 11:28) was present for every run. Control experiment (the `root` arm is identical code in the loaded `2204-l` and the clean `1439-l`): 93/111 suite-3 cells tie, 16 move ≤ 5 %, and the two longest cells (`PercentileT2` at 131k/1M) were inflated 15 % with ±9–18 % intervals. Nine `2204-l` cells with intervals ≥ ±10 % are relabelled inconclusive on l (none flips a verdict; m5's clean run decides each). `docs/bench/load-audit.md` records the table, the control, and the rule adopted: quote `environment.txt` verbatim, flag ≥ ±5 % intervals as inconclusive, disclose any start above 0.5× threads |
+
 ## Post-run log 2026-12-29
 
 | Date | What ran | Load (uptime) | Result artifact |
 | --- | --- | --- | --- |
-| 2026-12-28 22:04–00:29 | Suites 1+2+3 acceptance, count=10, `l` — PASS, 6910 rows | idle | `docs/bench/runs/20261228-2204-l` |
+| 2026-12-28 22:04–00:29 | Suites 1+2+3 acceptance, count=10, `l` — PASS, 6910 rows | **load 35.90 at start** — heavily loaded; ≥±10 %-CI cells inconclusive (`load-audit.md`) | `docs/bench/runs/20261228-2204-l` |
 | 2026-12-28 22:46–07:33 | Suites 1+2+3+4, case study, matrix (pre-fix converters, pre-`ed38e95` randValue), count=10, dave-m5 — PASS, 8660 rows | load 2.62 falling | `docs/bench/runs/20261228-2246-dave-m5` |
-| 2026-12-29 07:59– | Suite-3 post-fix re-run, count=10, dave-m5 — PASS, 1860 rows | to be recorded | `docs/bench/runs/20261229-0759-dave-m5` |
-| 2026-12-29 0:13– (in flight) | Suite 4 + case study + matrix, count=10, `l` (KendallTau n=1M cells take ~40 min/iteration on the pinned core; ETA evening) | idle | `docs/bench/runs/20261229-0113-l` |
-| 2026-12-29 (in flight) | Suites 4+6+matrix post-fix re-run, dave-m5 | to be recorded | `docs/bench/runs/<pending>` |
+| 2026-12-29 07:59– | Suite-3 post-fix re-run, count=10, dave-m5 — PASS, 1860 rows | load 1.84 | `docs/bench/runs/20261229-0759-dave-m5` |
+| 2026-12-29 01:13–15:2x | Suite 4 + case study + matrix, count=10, `l` — PASS (KendallTau n=1M ≈ 13 min/iteration on the pinned core) | load 6.04 (background VM) |
+| 2026-12-29 14:39–15:1x | Suite-3 post-fix re-run, count=10, `l` — PASS, 1860 rows | load 4.31 (background VM) | `docs/bench/runs/20261229-1439-l` |
+| 2026-12-29 15:23– (in flight) | Tier-3 post-fix re-run (Chebyshev, regressions, case study), count=10, `l` | load 6.46 (background VM) | `docs/bench/runs/20261229-1523-l` |
+| 2026-12-29 08:50– | Tier-3 + matrix + case study post-fix, count=10, dave-m5 — PASS | load 1.83 | `docs/bench/runs/20261229-0850-dave-m5` |
+| 2026-12-29 09:40– | Chebyshev + regressions + case study post-fix, count=10, dave-m5 — PASS | load 1.67 | `docs/bench/runs/20261229-0940-dave-m5` |
+| 2026-12-29 10:14– | LinearRegression re-measure (working dispatch), count=10, dave-m5 — PASS | load 2.64 | `docs/bench/runs/20261229-1014-dave-m5` | `docs/bench/runs/20261229-0113-l` |
 
 Verdicts recorded: phase 2 (H1 extension PASS; ChebyshevDistance
 breach → **fixed, post-fix noise-tied**), phase 3 (H4 breach →

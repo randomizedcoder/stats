@@ -9,11 +9,13 @@ Acceptance runs of suite 1 (`BenchmarkGen{Min,Max,Sum,ArgMin,ArgMax,Median,Mode}
 | CPU | AMD Ryzen Threadripper PRO 3945WX (12c, pinned via `taskset -c 0`) | Apple M5 Pro (arm64, unpinned; count=10 rounds absorb drift) |
 | Go | 1.27.4 linux/amd64 | 1.27.5 darwin/arm64 |
 | Rows | 345 benchmarks × 10 | 345 × 10 |
-| Load | idle | **load 5.29 at start (5-min 2.81), falling** — the Mac was in active use; treat m5 absolute numbers as opportunistic |
+| Load | **load 14.88 at start (5-min 15.04, 15-min 17.01)** — not idle (see `load-audit.md`) | **load 5.29 at start (5-min 2.81), falling** — the Mac was in active use; treat m5 absolute numbers as opportunistic |
 
-**Interference disclosure (l):** during the l run, short compile/test
+**Interference disclosure (l):** the machine was already at load
+15 when this run began (the results table originally said "idle" —
+corrected in `load-audit.md`). During the run, short compile/test
 commands (seconds each) were executed in the same repo — against the
-"CPU-light only" rule. They explain the high-variance cells flagged
+"CPU-light only" rule. Together they explain the high-variance cells flagged
 below. The m5 run was clean. Noisy l cells should be re-run before
 being cited; verdicts below rest on the cells that are consistent
 across both machines.

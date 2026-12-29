@@ -9,7 +9,7 @@ Midhinge,Trimean,MedianAbsoluteDeviation}`), count=10, `-benchtime 1s`,
 | | `l` | `dave-m5` |
 | --- | --- | --- |
 | Artifact | `runs/20261228-2204-l` | `runs/20261228-2246-dave-m5` |
-| Load | idle | pending |
+| Load | **load 35.90 at start (5-min 36.94)** — heavily loaded (1.5× threads); see `load-audit.md`. The post-fix suite-3 re-run `runs/20261229-1439-l` (load 4.31) is the clean l column and supersedes this run for suite 3 | load 2.62 at start, falling |
 
 **Status of the float64 fast path:** the `l` and in-flight m5 runs
 predate the lever (below). Phase-3 H4 numbers therefore describe the
