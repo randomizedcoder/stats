@@ -68,6 +68,10 @@ let
     fi
 
     go build ./... 2> >(tee "$run_dir/build.txt" >&2)
+    # Fail fast: a red test aborts the benchmark binary mid-run and
+    # wastes the window, so run the suite here where the failure is
+    # the whole output.
+    go test ./gen/ -count=1
     go test -c -o "$run_dir/gen.test" ./gen/
 
     if command -v taskset > /dev/null; then
@@ -77,6 +81,7 @@ let
     fi
 
     "''${runner[@]}" \
+      -test.run '^$' \
       -test.bench . \
       -test.benchtime 1s \
       -test.count 10 \

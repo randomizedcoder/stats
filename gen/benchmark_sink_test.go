@@ -81,7 +81,16 @@ func writesSink(body *ast.BlockStmt, writers map[string]bool) bool {
 				}
 			}
 		case *ast.CallExpr:
-			if id, ok := n.Fun.(*ast.Ident); ok && writers[id.Name] {
+			fun := n.Fun
+			// Unwrap generic instantiation, e.g. runType[int](...),
+			// so a type-parameterized helper counts like any other.
+			if idx, ok := fun.(*ast.IndexExpr); ok {
+				fun = idx.X
+			}
+			if list, ok := fun.(*ast.IndexListExpr); ok {
+				fun = list.X
+			}
+			if id, ok := fun.(*ast.Ident); ok && writers[id.Name] {
 				found = true
 			}
 		}

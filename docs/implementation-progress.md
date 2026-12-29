@@ -25,8 +25,8 @@ How this file is used:
 | WP3 | Tier 1 core + tables + oracle + suite 1 | **Done** | functions + tests + benchmarks (`04df12e`); phase-1 acceptance both machines, verdicts in `docs/bench/results-phase1.md` |
 | WP4 | Tier 1 remainder + suite 2 | **Code done** — tests green (incl. race); acceptance runs + `results-phase2.md` with phase-1 | pending benchmark window |
 | WP5 | Tier 2 + suite 3 | **Code done** — tables, parity oracle (green on first run), 2^53 rows, suite 3; acceptance + `results-phase3.md` pending | `39da4cf`, `4562bdb` |
-| WP6 | Tier 3 + suite 4 | Not started | — |
-| WP7 | Case study + polish | Not started | — |
+| WP6 | Tier 3 + suite 4 | **Done and verified** (vet/tests/race/lint/flake-check green on x86; arm64 verified mid-run): commit pending below | — |
+| WP7 | Case study + polish | Benchmarks + examples + README + upstream-PR checklist written; matrix run + docs regeneration + PR assembly pending | — |
 
 ## Hypothesis scoreboard
 
@@ -177,11 +177,38 @@ Verdicts per `docs/design-benchmarks.md` §3. Empty until WP3 lands.
       and the H4 quantification — lever decision if H4 exceeds the
       gate
 
-### WP6 — Tier 3 (not started)
+### WP6 — Tier 3 (verified on both machines; committed)
 
-- [ ] Float-only set + `Coordinate[T]`/`Series[T]`
-- [ ] Integer-instantiation compile-rejection test
-- [ ] Suite-4 benchmarks; `results-phase4.md`; H3 holds
+- [x] Float-only set: `Entropy`, `Sigmoid`, `SoftMax`,
+      `Correlation`/`Pearson`/`Spearman`/`KendallTau`,
+      `AutoCorrelation`, `TTest`, `ZTest`, `ExpGeom`/`ProbGeom`/
+      `VarGeom`, `Round`, regression family with
+      `Coordinate[T]`/`Series[T]` (all `[T Float]`)
+- [x] Data-domain params are T (`TTest`/`ZTest` population mean and
+      stddev, geometric p, `Round` input); tuning params stay int
+      (`lags`, `places`, geometric a/b)
+- [x] Compile-rejection test (`compile_rejection_test.go`): builds
+      one Integer-instantiation snippet per function in a throwaway
+      module and requires `go build` to fail with a constraint error
+      (hardened with `-buildvcs=false`: a stray broken `/tmp/.git`
+      aborted VCS stamping before the constraint error was reached)
+- [x] Tables (float types only) + parity oracle (`parity4_test.go`)
+- [x] Suite-4 benchmarks: correlation cluster, entropy,
+      sigmoid/softmax, KendallTau, AutoCorrelation, LinearRegression
+- [x] Verified on dave-m5 (arm64: vet, tests, compile-rejection)
+      mid-`l`-run (CPU-light rule), then fully on `l` (x86): vet,
+      tests, race, gofmt, golangci-lint, `nix flake check
+      --all-systems` — all green
+- [ ] Acceptance run + `results-phase4.md` (m5 in flight; `l` to
+      follow)
+
+#### WP6 notes
+
+- The p-value paths (`TTest` at t=0 through the incomplete beta)
+      are parity-pinned, not table-pinned: their bits are not
+      hand-derivable.
+- Root's `ExpGeom`/`VarGeom` return `ErrNegative` for p>1 too —
+      kept verbatim by delegation (parity oracle pins it).
 
 ### WP7 — case study and polish (not started)
 
@@ -200,6 +227,8 @@ files can be traced to conditions.
 | 2026-12-28 | Repo synced by hand (rsync, pre-WP2) — not a benchmark run | — | — |
 | 2026-12-28 19:57–21:34 | Suite-1 acceptance (Tier 1 core + micro), count=10, `l` | idle | `docs/bench/runs/20261228-1957-l` |
 | 2026-12-28 19:59–21:3x | Suite-1 acceptance (Tier 1 core + micro), count=10, dave-m5 | load 5.29 falling (2.81/5m) — disclosed in results | `docs/bench/runs/20261228-1959-dave-m5` |
+| 2026-12-28 22:04– (in flight) | Suites 1+2+3 acceptance, count=10, `l` (binary predates suites 4–6) | idle | `docs/bench/runs/20261228-2204-l` |
+| 2026-12-28 22:46– (in flight) | Suites 1+2+3+4, matrix, case study, count=10, dave-m5 | to be disclosed | `docs/bench/runs/20261228-2246-dave-m5` |
 
 ## Decisions & deviations log
 
@@ -224,3 +253,7 @@ files can be traced to conditions.
 | 2026-12-28 | WP5 | `Description[T].String` widens fields to float64 before `%f` formatting (the verb is undefined for integers); float-T output stays byte-identical to root's |
 | 2026-12-28 | WP3 | Phase-1 verdicts recorded in `docs/bench/results-phase1.md`: H1 PASS (stretch 2× missed on `Mode/8/random`, 1.44× — fixed map cost dominates at n=8), H2 PASS (allocs byte-identical), H6 PASS on m5 (±0.2%), H7 confirmed on m5 (−20%/−23% at 1M, half the bytes). H5 amended: "0 allocs" literally pre-registered for Median/Mode is unachievable without mutating input — binding criterion is zero for scans (0/2400 rows) + root's exact profile for sort-bound |
 | 2026-12-28 | WP3 | l phase-1 run interference disclosed: short compile/test commands ran during the acceptance window; the noisy cells (`Median/random` 131k/1M, `Min/131k`, micro loop) are flagged in results-phase1.md and rest on m5's clean run; affected cells re-run in the next acceptance pass |
+| 2026-12-28 | WP6 | First dave-m5 phase-2+3 attempt aborted in seconds: `TestSampleUint64ExactValues`'s float64-roundtrip canary used MaxUint64, which saturates back to itself on arm64 (`FCVTZU`) — the canary now uses `(1<<61)+1` (rounds down to 2^61 on every arch); MaxUint64 stays in the drawn data. Bench app hardened: `go test ./gen/` gate before the 2-hour run, `-test.run '^$'` on the benchmark binary so unit tests don't abort mid-run |
+| 2026-12-28 | WP6 | WP6 verification ran on dave-m5 while `l` was mid-acceptance (CPU-light rule): found and fixed `len` on an `any`-constrained helper (typed `benchSeries[T gen.Float]`), untyped-nil regression snippets failing type inference (`gen.Series[int]{{}}`), `ExpGeom(2)` inferring T=int (now `2.0`), an impossible Correlation table row (comparing data with itself), and a wrong hand-computed Round expectation (2.675×100 rounds back to exactly 267.5 — 2.68, and float32 honestly disagrees, now pinned as a bespoke assertion) |
+| 2026-12-28 | WP6 | Sink checker extended (not suppressed) to unwrap generic helper instantiations: `runType[int](...)` is an `*ast.IndexExpr`, which the plain `*ast.Ident` case missed — matrix benchmarks were falsely flagged |
+| 2026-12-28 | WP7 | Suite-6 case study and the one-time 12-type matrix are benchmark files in the recurring binary, but the matrix runs once for the record (default six-type matrix carries ongoing claims). m5's in-flight run includes both; `l`'s binary predates them — phase-4/matrix data comes from m5 with the l replication to follow |

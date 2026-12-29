@@ -134,7 +134,14 @@ func runStable[T gen.Number](t *testing.T, input []float64, takenum, expectedLen
 // membership itself proves no conversion happened.
 func TestSampleUint64ExactValues(t *testing.T) {
 	big := []uint64{1 << 60, (1 << 61) + 1, math.MaxUint64, 1 << 53}
-	for _, v := range big[1:3] {
+	// The canary values must fail the float64 round trip on every
+	// architecture. MaxUint64 cannot serve: float64(MaxUint64)
+	// rounds up to 2^64, and the int64 conversion of that saturates
+	// back to MaxUint64 on arm64 (FCVTZU) while wrapping on amd64 —
+	// so it stays in the data but out of the canary. (1<<61)+1
+	// rounds down to 2^61 and converts to a different value on every
+	// architecture.
+	for _, v := range []uint64{(1 << 61) + 1} {
 		if uint64(float64(v)) == v {
 			t.Fatalf("test bug: %d was expected not to round-trip float64", v)
 		}
