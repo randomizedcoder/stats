@@ -21,9 +21,9 @@ How this file is used:
 | --- | --- | --- | --- |
 | WP0 | Prerequisites | **Done** | `1bd317b`, `503be13`, `0f5d49c`, `453de9f` |
 | WP1 | `gen` skeleton | **Done** | `c3a9751` |
-| WP2 | Infra + nix apps + aarch64-darwin + m5 track | **Done** | `<WP23>` (shared commit with WP3: harness only fully exercised once real functions exist) |
-| WP3 | Tier 1 core + tables + oracle + suite 1 | **In progress** | functions + tests + benchmarks landed; acceptance runs + `results-phase1.md` pending |
-| WP4 | Tier 1 remainder + suite 2 | Not started | — |
+| WP2 | Infra + nix apps + aarch64-darwin + m5 track | **Done** | `04df12e` (shared commit with WP3: harness only fully exercised once real functions exist) |
+| WP3 | Tier 1 core + tables + oracle + suite 1 | **In progress** | functions + tests + benchmarks landed (`04df12e`); acceptance runs + `results-phase1.md` pending |
+| WP4 | Tier 1 remainder + suite 2 | **Code done** — tests green (incl. race); acceptance runs + `results-phase2.md` with phase-1 | pending benchmark window |
 | WP5 | Tier 2 + suite 3 | Not started | — |
 | WP6 | Tier 3 + suite 4 | Not started | — |
 | WP7 | Case study + polish | Not started | — |
@@ -114,18 +114,68 @@ Verdicts per `docs/design-benchmarks.md` §3. Empty until WP3 lands.
 - [ ] Acceptance run on `l` + dave-m5; `docs/bench/results-phase1.md`
 - [ ] H1, H2, H5 verdicts recorded in the scoreboard
 
-### WP4 — Tier 1 remainder (not started)
+### WP4 — Tier 1 remainder (code done, benchmarks pending)
 
-- [ ] 17 functions per plan WP4
-- [ ] Suite-2 benchmarks; `results-phase2.md`
-- [ ] H1/H5 hold for new families
+- [x] All 17 functions: `PercentileNearestRank`, `CumulativeSum`,
+      `CumulativeProduct`, `CumulativeMin`, `CumulativeMax`, `MovingMin`,
+      `MovingMax`, `MovingMedian`, `MovingSum`, `Range`, `Diff`, `Clip`,
+      `Winsorize`, `Sample`, `StableSample`, `ChebyshevDistance`,
+      `Product`
+- [x] `Sample`/`StableSample` own locked RNG (`genRng` + `genRngMu`,
+      wall-clock seed like root); uint64-above-2^53 membership test
+      proves no float64 conversion; global-source isolation mirrored
+      from root's `TestRandomFunctionsLeaveGlobalSourceAlone`
+- [x] Tables + parity oracle coverage for each (paired-input and
+      parameter variations: windows 1/2/3/5, percents, clip bounds,
+      winsorize fractions); window boundary rows (1, n, n+1, 0,
+      negative, empty)
+- [x] Purity (all 17 never modify input) + alloc pins
+- [x] Suite-2 benchmarks (reduced matrix {f64,u32,i64} + root +
+      manual; elementwise/sortbound/moving size classes)
+- [ ] Acceptance run + `results-phase2.md` — the binaries for the
+      2026-12-28 phase-1 runs predate WP4; the next acceptance run
+      (with WP5's suite 3) covers both suites
 
-### WP5 — Tier 2 (not started)
+#### WP4 deviations from the design one-liners
 
-- [ ] Delegation wrappers + `Quartiles[T]`/`Outliers[T]`/`Description[T]`
-- [ ] Truncation + 2^53 rows; parity oracle
-- [ ] Suite-3 benchmarks; `results-phase3.md`
-- [ ] H3 verdict; H4 quantified (lever decision if > +15%)
+- `Diff` is a faithful `input[i] - input[i-1]` port, so unsigned
+  wraps per Go semantics instead of the design table's conditional
+  difference — the conditional form would break signed parity
+  (`|a-b|` ≠ `a-b`). The conditional-difference idiom lives in
+  `ChebyshevDistance` and `Range`, where it is exactly right.
+- `PercentileNearestRank`'s 4-ulp ordinal-rank correction ported
+  verbatim; the rank math is float64 (parameter arithmetic, not data
+  conversion).
+
+### WP5 — Tier 2 (code complete; acceptance pending)
+
+- [x] Delegation wrappers for all Tier 2 functions: mean family
+      (Mean/GeometricMean/HarmonicMean/WeightedMean), variance
+      family (Variance/Population/Sample/Covariance×2), moment
+      family (Skewness×3, Kurtosis×3), deviation family
+      (StandardDeviation×3, SEM, CoV, RMS, MAD×2), percentiles
+      (Percentile, PercentileWeighted, PercentileOfScore,
+      TrimmedMean), quartiles (Quartile + IQR/Midhinge/Trimean),
+      EWMA/MovingAverage/MovingStdDev, ZScore, Rank, Histogram,
+      Interp, Rescale, PercentChange, distances
+      (Euclidean/Manhattan/Minkowski), Describe/
+      DescribePercentileFunc, QuartileOutliers
+- [x] Generic structs `Quartiles[T]`, `Outliers[T]`,
+      `Description[T]` (+ exported `DescriptionPercentile[T]`, which
+      root keeps unexported — it is part of gen's public field set)
+- [x] Scalar params keep root types (`percent`, `alpha`, `lambda`
+      float64); `PercentileOfScore`'s score is data-domain T;
+      `Clip` bounds are T (WP4)
+- [x] Tables (`functions3_test.go`): exact hand-derived rows only
+      where float64 arithmetic makes them exact; error and
+      boundary rows everywhere; transcendentals pinned by parity
+- [x] Parity oracle (`parity3_test.go`) over the Tier 1 corner
+      corpus — passed on first run, as delegation predicts
+- [x] 2^53 straddling rows (`TestTier2Float64Limit`)
+- [x] Suite-3 benchmarks (`bench3_test.go`): 11 families, arms N/G/M
+- [ ] Acceptance run + `results-phase3.md` with the H3 verdict
+      and the H4 quantification — lever decision if H4 exceeds the
+      gate
 
 ### WP6 — Tier 3 (not started)
 
@@ -148,6 +198,8 @@ files can be traced to conditions.
 | Date | What ran | Load (uptime) | Result artifact |
 | --- | --- | --- | --- |
 | 2026-12-28 | Repo synced by hand (rsync, pre-WP2) — not a benchmark run | — | — |
+| 2026-12-28 19:57–21:34 | Suite-1 acceptance (Tier 1 core + micro), count=10, `l` | idle | `docs/bench/runs/20261228-1957-l` |
+| 2026-12-28 19:59–21:3x | Suite-1 acceptance (Tier 1 core + micro), count=10, dave-m5 | load 5.29 falling (2.81/5m) — disclosed in results | `docs/bench/runs/20261228-1959-dave-m5` |
 
 ## Decisions & deviations log
 
@@ -162,3 +214,11 @@ files can be traced to conditions.
 | 2026-12-28 | WP3 | Root's Mode has `make([]float64, 5)` — five zero slots never returned, but the all-distinct path's final append grows past cap 5 and reallocs (one wasted alloc per call). gen keeps it verbatim so float64 parity includes the allocation profile; root-side `make(0, 5)` fix is a candidate upstream PR, noted for WP7 |
 | 2026-12-28 | WP3 | `midpoint` dispatch: NaN probe (`T(math.NaN()) != itself` — only floats hold self-unequal values, covers named types, folded per stencil) into widened plain kernels (float64/int64/uint64). A constrained-helper design (`floatMidpoint[T Float]`) does not compile from a `[T Number]` caller; widened kernels also make float32 exact: two float32s sum exactly in float64 |
 | 2026-12-28 | WP2 | Benchmark matrix keeps all four pre-registered sizes (8/1024/131072/1048576) — no cherry-picking after seeing results; acceptance run ≈ 1 h per machine at count=10 |
+| 2026-12-28 | WP4 | `Diff` deviates from the design table's conditional-difference one-liner: faithful signed subtraction (unsigned wraps per Go semantics, documented) because the conditional form would return |a−b| and break root parity. The idiom is used in `ChebyshevDistance`/`Range` where it is semantically exact |
+| 2026-12-28 | WP4 | Parity oracle treats two NaNs as equal (payloads are not contractual; hardware Inf−Inf NaN differs from `math.Abs`-cleared NaN by sign bit only) — stays bitwise-strict for everything else |
+| 2026-12-28 | WP4 | Suite-2 benchmarks use a reduced type matrix ({float64, uint32, int64} + root + manual arms); full-matrix type claims rest on suite 1. Documented in bench2_test.go |
+| 2026-12-28 | WP5 | `Describe` computes its summary stats through the gen wrappers, not the root kernel directly: on error paths (e.g. empty input with allowNaN) the T fields hold zeros where root holds NaN — the package-wide zero-value-on-error deviation, applied consistently |
+| 2026-12-28 | WP5 | `DescribePercentileFunc`'s callback receives the original T-domain data, not the converted float64 kernel input — the honest generic semantics; root's float64 `Percentile` callback and gen's `[float64]` still agree bitwise (parity-tested) |
+| 2026-12-28 | WP5 | `PercentileOfScore`'s score is T (data-domain), unlike `alpha`/`percent`/`lambda` which stay float64 tuning parameters — matches `Clip`'s bounds being T |
+| 2026-12-28 | WP5 | Tier 2 tables avoid exact-value rows whose float64 intermediates are not hand-derivable (Welford covariance, `exp(mean(ln))` geometric mean, compensated RMS of arbitrary data): those values are pinned by the parity oracle instead — tables assert errors, boundaries, and exactly-derivable rows |
+| 2026-12-28 | WP5 | `Description[T].String` widens fields to float64 before `%f` formatting (the verb is undefined for integers); float-T output stays byte-identical to root's |
