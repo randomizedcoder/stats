@@ -5,4 +5,5 @@ result
 result-*
 .directory
 .vscode
-.DS_Storedocs/bench/runs/
+.DS_Store
+docs/bench/runs/

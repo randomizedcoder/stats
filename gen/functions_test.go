@@ -235,18 +235,19 @@ type sliceCase struct {
 	expected    []float64
 	expectedErr error
 	floatOnly   bool
+	signedOnly  bool
 }
 
 func TestMode(t *testing.T) {
 	cases := []sliceCase{
-		{"positive: single mode", []float64{5, 3, 3, 1, 2}, []float64{3}, nil, false},
-		{"positive: bimodal tie", []float64{1, 1, 2, 2, 3}, []float64{1, 2}, nil, false},
-		{"positive: trimodal fully tied yields empty", []float64{1, 1, 2, 2, 3, 3}, []float64{}, nil, false},
-		{"boundary: single value", []float64{42}, []float64{42}, nil, false},
-		{"boundary: all equal", []float64{7, 7, 7}, []float64{7}, nil, false},
-		{"corner: all distinct yields empty", []float64{1, 2, 3, 4}, []float64{}, nil, false},
-		{"corner: two distinct yield empty", []float64{1, 2}, []float64{}, nil, false},
-		{"corner: empty input errors", nil, nil, stats.ErrEmptyInput, false},
+		{"positive: single mode", []float64{5, 3, 3, 1, 2}, []float64{3}, nil, false, false},
+		{"positive: bimodal tie", []float64{1, 1, 2, 2, 3}, []float64{1, 2}, nil, false, false},
+		{"positive: trimodal fully tied yields empty", []float64{1, 1, 2, 2, 3, 3}, []float64{}, nil, false, false},
+		{"boundary: single value", []float64{42}, []float64{42}, nil, false, false},
+		{"boundary: all equal", []float64{7, 7, 7}, []float64{7}, nil, false, false},
+		{"corner: all distinct yields empty", []float64{1, 2, 3, 4}, []float64{}, nil, false, false},
+		{"corner: two distinct yield empty", []float64{1, 2}, []float64{}, nil, false, false},
+		{"corner: empty input errors", nil, nil, stats.ErrEmptyInput, false, false},
 	}
 	runModeCases[float64](t, "Mode", cases, gen.Mode[float64])
 	runModeCases[float32](t, "Mode", cases, gen.Mode[float32])
@@ -262,6 +263,9 @@ func runModeCases[T gen.Number](t *testing.T, fnName string, cases []sliceCase, 
 	t.Helper()
 	for _, tc := range cases {
 		if tc.floatOnly && !isFloat[T]() {
+			continue
+		}
+		if tc.signedOnly && isUnsigned[T]() {
 			continue
 		}
 		got, err := fn(toSlice[T](tc.input))

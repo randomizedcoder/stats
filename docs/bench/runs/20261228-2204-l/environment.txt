@@ -1,3 +1,0 @@
-go version go1.27.5 linux/amd64
-Linux l 7.3.5 #1-NixOS SMP PREEMPT_DYNAMIC @1794910461 x86_64 GNU/Linux
- 22:04:49  up 16 days  1:16,  1 user,  load average: 35.90, 36.94, 37.27

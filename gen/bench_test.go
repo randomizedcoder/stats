@@ -39,6 +39,10 @@ func dims(patterns ...string) []benchDim {
 
 func (d benchDim) String() string { return fmt.Sprintf("%d/%s", d.size, d.pattern) }
 
+// typeName reports T's predeclared type name for sub-benchmark
+// labels.
+func typeName[T gen.Number]() string { return fmt.Sprintf("%T", *new(T)) }
+
 // manualScalar is arm M: the conversion dance every root-only user
 // writes for typed data today.
 func manualScalar[T gen.Number](f func(stats.Float64Data) (float64, error), d []T) (T, error) {
@@ -59,7 +63,7 @@ func runRoot(b *testing.B, d benchDim, f func(stats.Float64Data) (float64, error
 
 func runType[T gen.Number](b *testing.B, d benchDim, op func([]T) (T, error)) {
 	b.Helper()
-	b.Run(fmt.Sprintf("%T/", *new(T))+d.String(), func(b *testing.B) {
+	b.Run(typeName[T]()+"/"+d.String(), func(b *testing.B) {
 		benchScalar(b, benchData[T](d.size, d.pattern), op)
 	})
 }

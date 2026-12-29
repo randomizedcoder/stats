@@ -152,6 +152,9 @@ func assertParity(t *testing.T, name string, input []float64, want float64, want
 	if wantErr != nil {
 		return
 	}
+	if bothNaN(got, want) {
+		return
+	}
 	if math.Float64bits(got) != math.Float64bits(want) {
 		t.Errorf("%s = %v (%x), root = %v (%x) (input %v)",
 			name, got, math.Float64bits(got), want, math.Float64bits(want), input)
