@@ -20,7 +20,7 @@ How this file is used:
 | WP | Deliverable | Status | Commit / evidence |
 | --- | --- | --- | --- |
 | WP0 | Prerequisites | **Done** | `1bd317b`, `503be13`, `0f5d49c`, `453de9f` |
-| WP1 | `gen` skeleton | Not started | — |
+| WP1 | `gen` skeleton | **Done** | `<WP1-commit>` |
 | WP2 | Infra + nix apps + aarch64-darwin + m5 track | Not started | — |
 | WP3 | Tier 1 core + tables + oracle + suite 1 | Not started | — |
 | WP4 | Tier 1 remainder + suite 2 | Not started | — |
@@ -56,13 +56,23 @@ Verdicts per `docs/design-benchmarks.md` §3. Empty until WP3 lands.
       1.17 → 1.27.4 — `0f5d49c`
 - [x] Benchmark design (arms, H1–H7, methodology) — `453de9f`
 
-### WP1 — `gen` skeleton (not started)
+### WP1 — `gen` skeleton (complete)
 
-- [ ] `gen/constraints.go`
-- [ ] `gen/values.go`
-- [ ] `gen/convert.go`
-- [ ] `gen/doc.go`
-- [ ] vet/lint/test green, no public functions
+- [x] `gen/constraints.go` — `Number`, `Integer`, `Float` with `~`
+      approximations (named-type support pinned by
+      `TestNamedTypeInstantiations`)
+- [x] `gen/values.go` — `isNaN` (`v != v`), `isPosInf`/`isNegInf`
+      (float64 conversion); integer extremes proven non-infinite
+      (`TestIsInfIntegerBounds`)
+- [x] `gen/convert.go` — `toF64`/`fromF64`; the toward-zero
+      truncation rule pinned by `TestFromF64Truncation`, float32
+      single-rounding by `TestConvertFloat32SingleRounding`
+- [x] `gen/doc.go` — package doc: tier model, truncation rule, 2^53
+      limit, error semantics (zero value on error vs root's NaN —
+      documented deviation, callers must check err)
+- [x] vet/gofmt/golangci-lint/go-test green (`nix build
+      .#checks.x86_64-linux.{golangci-lint,go-test}`); no public
+      functions yet
 
 ### WP2 — infrastructure (not started)
 
