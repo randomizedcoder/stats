@@ -1,7 +1,7 @@
 # PR description draft — "Add generic statistics package `stats/gen`"
 
-Assembled per `docs/upstream-pr.md` §2, with both machines' final
-post-fix columns. Paste target: the PR body (with the tables'
+Assembled per `docs/upstream-pr.md` §2, with all three machines'
+final post-fix columns. Paste target: the PR body (with the tables'
 markdown intact).
 
 ---
@@ -27,8 +27,9 @@ convert → root → convert dance, Apple M5 Pro, count=10):
 | 1024 | 11.312µ | 8.654µ | **−23.5%** |
 | 1048576 | 64.94m | 51.14m | **−21.3%** |
 
-amd64 Threadripper PRO (x86_64), same cells: **−49.7% / −57.7% /
-−32.1%**. The larger margin there is not gen's doing — root's own
+Two x86_64 machines, same cells: Threadripper PRO **−49.7% / −57.7%
+/ −32.1%**; Ryzen 5 PRO 2400G (idle) **−48.8% / −37.0% / −19.8%**.
+The larger Threadripper margin is not gen's doing — root's own
 float64 `Median` is disproportionately slow on that core at small
 n (identical code: 37.6 µs vs 10.7 µs on the M5 at n=1024), and
 gen's native uint32 sort does not pay it. Both columns are in
@@ -81,17 +82,19 @@ Scoreboard (hypotheses pre-registered in
 
 | hypothesis | verdict |
 | --- | --- |
-| Tier 1 `[T]` beats the manual conversion dance | **PASS** — −42…−85% per cell (geomean −63.6%), both arches, all cells significant |
-| Tier 1 `[float64]` = root | **PASS** — noise-tied; allocations byte-identical |
+| Tier 1 `[T]` beats the manual conversion dance | **PASS** — −42…−85% per cell (geomean −63.6%), all three machines, all cells significant |
+| Tier 1 `[float64]` = root | **PASS** — noise-tied on all three machines; allocations byte-identical |
 | Tier 2 `[T]` = manual | **PASS** — single-input families tied (n=8 pays ~1 ns dispatch, disclosed); two-arg families structurally slower (manual arm exploits a data==weights aliasing gen cannot, disclosed) |
 | Tier 2 `[float64]` ≤ root + 15% at n=1k | **FAILED pre-lever** (copies dominate: up to +466%, on the record) → **float64 fast-path lever pulled; PASSES post-fix on both arches** (x86: pre-lever Mean/1k +158% → +0.9%) |
 | Half-width data halves the bytes at n=1M | **CONFIRMED** (Median −20…−23%, 4 MiB vs 8 MiB) |
-| Tier 3 `[float32]` = manual | **PASS** — every family except LinearRegression (both arches) |
-| Tier 3 `[float64]` = root | **PASS at n ≥ 1k** — every family except LinearRegression (both arches) |
+| Tier 3 `[float32]` = manual | **PASS** — every family except LinearRegression (all three machines) and Correlation on x86 (+8…+11%, a two-argument structural gap, disclosed) |
+| Tier 3 `[float64]` = root | **PASS at n ≥ 1k** — every family except LinearRegression (all three machines) |
 
 Known structural costs, disclosed rather than hidden:
 
-- **LinearRegression** +44% at n=1k: `gen.Series[T]` and
+- **LinearRegression** +44% at n=1k on the M5 (+38…+96% across
+  the three machines — the copies are memory traffic, which the
+  older x86 core pays more for): `gen.Series[T]` and
   `stats.Series` are distinct named types, so each conversion is a
   mandatory field-wise copy (twice per call). The values and error
   semantics are root's; the allocation profile is root's plus the
