@@ -1,6 +1,7 @@
 package gen_test
 
 import (
+	"os"
 	"testing"
 
 	"github.com/montanaflynn/stats"
@@ -86,8 +87,25 @@ func BenchmarkGenSpearman(b *testing.B) {
 	}
 }
 
+// kendallDefaultMaxSize is the largest KendallTau cell the default
+// tiers run. KendallTau is O(n²): at n=1M one iteration is 11.5
+// minutes on the pinned amd64 core, so that cell costs more than an
+// hour per arm and still carries a ±12% interval at n=10
+// (docs/bench/results-phase4.md) — the least informative and most
+// expensive cell in the inventory, because the kernel amortizes
+// the conversions at every size. It runs with BENCH_KENDALL_FULL=1;
+// its acceptance record for both machines is on file.
+const kendallDefaultMaxSize = 131072
+
+func kendallDims() []benchDim {
+	if os.Getenv("BENCH_KENDALL_FULL") == "1" {
+		return suite2Dims("")
+	}
+	return capDims(suite2Dims(""), kendallDefaultMaxSize)
+}
+
 func BenchmarkGenKendallTau(b *testing.B) {
-	for _, d := range suite2Dims("") {
+	for _, d := range kendallDims() {
 		runRoot(b, d, func(in stats.Float64Data) (float64, error) {
 			return stats.KendallTau(in, in)
 		})

@@ -7,6 +7,7 @@
 #
 #   nix run .#bench-gen-smoke   # fast validity pass (~10s), no output files
 #   nix run .#bench-gen         # acceptance matrix -> docs/bench/runs/<date>-<host>/
+#   nix run .#bench-gen-dev     # dev tier: count=3, no 1M cells (~15 min); iterate on this
 #   nix run .#sync-m5           # rsync the tree to the Apple Silicon box
 #   nix run .#bench-m5          # sync-m5 + acceptance run there + pull results back
 #
@@ -69,6 +70,12 @@ let
     if [ -n "''${BENCH_PHASE:-}" ]; then
       echo "phase: $BENCH_PHASE" >>"$run_dir/environment.txt"
     fi
+    # The tier knobs are part of the record: a dev-tier run (count=3,
+    # no 1M cells) is for iteration and must never be read as
+    # acceptance data. environment.txt says which is which.
+    count="''${BENCH_COUNT:-10}"
+    benchtime="''${BENCH_BENCHTIME:-1s}"
+    echo "tier: ''${BENCH_TIER:-acceptance}  count=$count  benchtime=$benchtime  max_n=''${BENCH_MAX_N:-none}  kendall_full=''${BENCH_KENDALL_FULL:-0}" >>"$run_dir/environment.txt"
 
     go build ./... 2> >(tee "$run_dir/build.txt" >&2)
     # Fail fast: a red test aborts the benchmark binary mid-run and
@@ -86,8 +93,8 @@ let
     "''${runner[@]}" \
       -test.run '^$' \
       -test.bench "${benchPat}" \
-      -test.benchtime 1s \
-      -test.count 10 \
+      -test.benchtime "$benchtime" \
+      -test.count "$count" \
       -test.cpu 1 \
       -test.benchmem \
       | tee "$run_dir/bench.txt"
@@ -155,6 +162,24 @@ in
       export BENCH_PHASE="suites 4+6+matrix post-fix"
       ${benchRun "^(BenchmarkGen(Entropy|Sigmoid|SoftMax|Correlation|Spearman|AutoCorrelation|LinearRegression)|BenchmarkCaseStudy|BenchmarkMatrix)"}
     ''}/bin/bench-gen-t3fix";
+  };
+
+  # The dev tier: iterate in minutes, accept once. count=3 and no
+  # 1M cells (BENCH_MAX_N=131072) cut suites 1-4 plus the case study
+  # from about three hours to fifteen-odd minutes on the pinned
+  # amd64 core. It detects changes of roughly ten percent and up; it
+  # cannot establish a noise-tie (the acceptance gates need n=10 and
+  # the 1M cells), and environment.txt labels it `tier: dev`.
+  bench-gen-dev = {
+    type = "app";
+    program = "${mkBenchApp "bench-gen-dev" ''
+      ${benchPrelude}
+      export BENCH_TIER=dev
+      export BENCH_COUNT="''${BENCH_COUNT:-3}"
+      export BENCH_MAX_N="''${BENCH_MAX_N:-131072}"
+      export BENCH_PHASE="dev tier: suites 1-4 + case study"
+      ${benchRun "^(BenchmarkGen|BenchmarkCaseStudy)"}
+    ''}/bin/bench-gen-dev";
   };
 
   # Suite 3 alone — the post-fix re-run arm: the H4 fast-path and

@@ -207,6 +207,21 @@ runs inside `b.N`.
   Adopted after the `l` column's early runs were found labelled
   "idle" against their own recorded load of 15 and 36
   (`docs/bench/load-audit.md`).
+- **Run tiers (amended 2026-12-29)**: iterate on the dev tier
+  (`nix run .#bench-gen-dev`: count=3, sizes ≤ 131072, suites 1–4
+  and the case study, ~15–20 minutes) and accept on the full tier
+  (count=10, every size, `nix run .#bench-gen`) once per milestone.
+  The measured shape behind it: wall time is per *cell*, not per
+  size (≈ 0.56 s per cell per count on `l`), the n=1M cells are a
+  quarter of every suite's cells and 92% of suite 4's time, and
+  KendallTau's n=1M cell alone is over an hour per arm while
+  carrying a ±12% interval — so it is opt-in
+  (`BENCH_KENDALL_FULL=1`). The dev tier resolves changes of
+  roughly ten percent and up; it cannot establish a noise-tie, so
+  no gate is ever read from it. `environment.txt` records the tier
+  on every run. Short runs are also the answer to a shared machine:
+  a twenty-minute run contaminated by a load burst is cheap to
+  repeat, a two-hour one is not.
 - **No constants**: all timed inputs come from package vars; nothing
   the compiler could fold; results always reach the sink.
 

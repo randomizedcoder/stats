@@ -41,3 +41,5 @@ vendoring exists. Every Go derivation runs against a writable copy of the
 source with `GOPROXY=off`, `GOTOOLCHAIN=local`, `GOFLAGS=-mod=mod` and
 `CGO_ENABLED=0` (`go-race` overrides the last one: the race detector
 needs cgo). Anything that tries to reach the network fails loudly.
+
+- `nix run .#bench-gen-dev` — dev tier: count=3, sizes up to 131072, suites 1–4 + case study (~15–20 min). For iteration only; it cannot establish a noise-tie, and `environment.txt` labels it `tier: dev`.

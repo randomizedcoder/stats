@@ -2,6 +2,7 @@ package gen_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/montanaflynn/stats"
@@ -38,6 +39,12 @@ func dims(patterns ...string) []benchDim {
 }
 
 func (d benchDim) String() string { return fmt.Sprintf("%d/%s", d.size, d.pattern) }
+
+// capDims returns the cells whose size is not above max, in their
+// original order.
+func capDims(ds []benchDim, max int) []benchDim {
+	return slices.DeleteFunc(slices.Clone(ds), func(d benchDim) bool { return d.size > max })
+}
 
 // typeName reports T's predeclared type name for sub-benchmark
 // labels.

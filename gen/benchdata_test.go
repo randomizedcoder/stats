@@ -1,8 +1,12 @@
 package gen_test
 
 import (
+	"log"
 	"math/rand"
+	"os"
 	"slices"
+	"strconv"
+	"testing"
 
 	"github.com/montanaflynn/stats/gen"
 )
@@ -12,6 +16,30 @@ import (
 // benchmark families run the subset that exercises them (design-
 // benchmarks §5, §7); the builder supports the full grid.
 var benchSizes = []int{8, 1024, 131072, 1048576}
+
+// BENCH_MAX_N drops every cell above the given size before the
+// benchmarks are built. The dev tier sets it to 131072: the 1M
+// cells are a quarter of every suite's cells and 92% of suite 4's
+// wall time, and they confirm far more often than they change the
+// picture a 131k cell already gives (docs/bench/results-*.md).
+// Acceptance runs leave it unset.
+func init() {
+	raw := os.Getenv("BENCH_MAX_N")
+	if raw == "" {
+		return
+	}
+	max, err := strconv.Atoi(raw)
+	if err != nil || max < 1 {
+		log.Fatalf("BENCH_MAX_N must be a positive integer, got %q", raw)
+	}
+	benchSizes = capSizes(benchSizes, max)
+}
+
+// capSizes returns the sizes not above max, in their original
+// order.
+func capSizes(sizes []int, max int) []int {
+	return slices.DeleteFunc(slices.Clone(sizes), func(s int) bool { return s > max })
+}
 
 // benchData builds the deterministic dataset for one (type, size,
 // pattern) cell. The seed is fixed per construction, so every arm
@@ -80,5 +108,79 @@ func randValue[T gen.Number](r *rand.Rand) T {
 		return T(int(r.Uint64()))
 	default:
 		return T(r.Float64())
+	}
+}
+
+func TestCapSizes(t *testing.T) {
+	cases := []struct {
+		description string
+		sizes       []int
+		max         int
+		expected    []int
+	}{
+		{"cap at the third of four sizes drops the largest", []int{8, 1024, 131072, 1048576}, 131072, []int{8, 1024, 131072}},
+		{"cap above the largest keeps every size", []int{8, 1024}, 1048576, []int{8, 1024}},
+		{"cap equal to a size keeps that size (boundary)", []int{8, 1024, 131072}, 1024, []int{8, 1024}},
+		{"cap below the smallest keeps none", []int{8, 1024}, 1, []int{}},
+		{"cap preserves the original order", []int{131072, 8, 1024}, 1024, []int{8, 1024}},
+		{"empty input stays empty", nil, 131072, []int{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.description, func(t *testing.T) {
+			got := capSizes(tc.sizes, tc.max)
+			if !slices.Equal(got, tc.expected) {
+				t.Fatalf("capSizes(%v, %d) = %v, expected %v", tc.sizes, tc.max, got, tc.expected)
+			}
+		})
+	}
+}
+
+func TestCapSizesLeavesInputUntouched(t *testing.T) {
+	in := []int{8, 1024, 1048576}
+	capSizes(in, 1024)
+	if !slices.Equal(in, []int{8, 1024, 1048576}) {
+		t.Fatalf("capSizes mutated its input: %v", in)
+	}
+}
+
+func TestCapDims(t *testing.T) {
+	in := []benchDim{{8, "random"}, {1024, "sorted"}, {1048576, "random"}}
+	cases := []struct {
+		description string
+		max         int
+		expected    []benchDim
+	}{
+		{"drops only the cells above the cap", 1024, []benchDim{{8, "random"}, {1024, "sorted"}}},
+		{"cap below every size keeps none", 1, []benchDim{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.description, func(t *testing.T) {
+			got := capDims(in, tc.max)
+			if !slices.Equal(got, tc.expected) {
+				t.Fatalf("capDims(%v, %d) = %v, expected %v", in, tc.max, got, tc.expected)
+			}
+		})
+	}
+	if len(in) != 3 {
+		t.Fatalf("capDims mutated its input: %v", in)
+	}
+}
+
+// KendallTau's n=1M cell is opt-in: it costs over an hour per arm
+// and carries a ±12% interval, so the default tiers stop at 131k.
+func TestKendallDimsDefaultStopsAt131k(t *testing.T) {
+	t.Setenv("BENCH_KENDALL_FULL", "")
+	for _, d := range kendallDims() {
+		if d.size > kendallDefaultMaxSize {
+			t.Fatalf("default KendallTau cells include size %d, above %d", d.size, kendallDefaultMaxSize)
+		}
+	}
+	if !slices.ContainsFunc(kendallDims(), func(d benchDim) bool { return d.size == kendallDefaultMaxSize }) {
+		t.Fatalf("default KendallTau cells should still include size %d", kendallDefaultMaxSize)
+	}
+
+	t.Setenv("BENCH_KENDALL_FULL", "1")
+	if !slices.ContainsFunc(kendallDims(), func(d benchDim) bool { return d.size == 1048576 }) {
+		t.Fatal("BENCH_KENDALL_FULL=1 should include the n=1M cell")
 	}
 }
