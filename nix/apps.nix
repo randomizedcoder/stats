@@ -10,6 +10,8 @@
 #   nix run .#bench-gen-dev     # dev tier: count=3, no 1M cells (~15 min); iterate on this
 #   nix run .#sync-m5           # rsync the tree to the Apple Silicon box
 #   nix run .#bench-m5          # sync-m5 + acceptance run there + pull results back
+#   nix run .#sync-hp5          # rsync the tree to the idle x86_64 box
+#   nix run .#bench-hp5         # sync-hp5 + dev-tier run there + pull results back
 #
 {
   pkgs,
@@ -216,6 +218,39 @@ in
         --exclude docs/bench/runs \
         ./ dave-m5:Downloads/stats/
     ''}/bin/sync-m5";
+  };
+
+  # hp5 is a fourth environment: an idle x86_64-linux box (Ryzen 5
+  # PRO 2400G, Zen 1 — an older core than l's Zen 3) for when l is
+  # busy. Same sync discipline as m5.
+  sync-hp5 = {
+    type = "app";
+    program = "${mkBenchApp "sync-hp5" ''
+      rsync -avz --delete \
+        --exclude result \
+        --exclude 'result-*' \
+        --exclude docs/bench/runs \
+        ./ hp5:Downloads/stats/
+    ''}/bin/sync-hp5";
+  };
+
+  # Sync hp5, run the dev tier there, pull the runs back. Override
+  # the tier with the usual env knobs, e.g.
+  #   BENCH_COUNT=10 BENCH_MAX_N=1048576 nix run .#bench-hp5
+  bench-hp5 = {
+    type = "app";
+    program = "${mkBenchApp "bench-hp5" ''
+      rsync -avz --delete \
+        --exclude result \
+        --exclude 'result-*' \
+        --exclude docs/bench/runs \
+        ./ hp5:Downloads/stats/
+
+      ssh hp5 'cd Downloads/stats && nix run .#bench-gen-dev'
+
+      # Pull the machine's raw runs back alongside local ones.
+      rsync -avz hp5:Downloads/stats/docs/bench/runs/ ./docs/bench/runs/
+    ''}/bin/bench-hp5";
   };
 
   bench-m5 = {
