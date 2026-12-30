@@ -1,9 +1,8 @@
 # PR description draft — "Add generic statistics package `stats/gen`"
 
-Assembled per `docs/upstream-pr.md` §2. `l`'s post-fix columns are
-marked `PENDING` and fill in from tonight's queued runs; everything
-else is final. Paste target: the PR body (with the tables' markdown
-intact).
+Assembled per `docs/upstream-pr.md` §2, with both machines' final
+post-fix columns. Paste target: the PR body (with the tables'
+markdown intact).
 
 ---
 
@@ -28,8 +27,12 @@ convert → root → convert dance, Apple M5 Pro, count=10):
 | 1024 | 11.312µ | 8.654µ | **−23.5%** |
 | 1048576 | 64.94m | 51.14m | **−21.3%** |
 
-(amd64 Threadripper: `PENDING` — lands tonight; pre-fix run showed
-−45.6/−25.4/−19.3%.)
+amd64 Threadripper PRO (x86_64), same cells: **−49.7% / −57.7% /
+−32.1%**. The larger margin there is not gen's doing — root's own
+float64 `Median` is disproportionately slow on that core at small
+n (identical code: 37.6 µs vs 10.7 µs on the M5 at n=1024), and
+gen's native uint32 sort does not pay it. Both columns are in
+`docs/bench/results-phase4.md`.
 
 Where a call delegates to root, `gen` converts once per direction —
 a multi-step pipeline of such calls is still better served by one
@@ -81,10 +84,10 @@ Scoreboard (hypotheses pre-registered in
 | Tier 1 `[T]` beats the manual conversion dance | **PASS** — −42…−85% per cell (geomean −63.6%), both arches, all cells significant |
 | Tier 1 `[float64]` = root | **PASS** — noise-tied; allocations byte-identical |
 | Tier 2 `[T]` = manual | **PASS** — single-input families tied (n=8 pays ~1 ns dispatch, disclosed); two-arg families structurally slower (manual arm exploits a data==weights aliasing gen cannot, disclosed) |
-| Tier 2 `[float64]` ≤ root + 15% at n=1k | **FAILED pre-lever** (copies dominate: up to +466%, on the record) → **float64 fast-path lever pulled; PASSES post-fix** (all n ≥ 1k noise-tied) |
+| Tier 2 `[float64]` ≤ root + 15% at n=1k | **FAILED pre-lever** (copies dominate: up to +466%, on the record) → **float64 fast-path lever pulled; PASSES post-fix on both arches** (x86: pre-lever Mean/1k +158% → +0.9%) |
 | Half-width data halves the bytes at n=1M | **CONFIRMED** (Median −20…−23%, 4 MiB vs 8 MiB) |
-| Tier 3 `[float32]` = manual | **PASS** — every family except LinearRegression |
-| Tier 3 `[float64]` = root | **PASS at n ≥ 1k** — every family except LinearRegression |
+| Tier 3 `[float32]` = manual | **PASS** — every family except LinearRegression (both arches) |
+| Tier 3 `[float64]` = root | **PASS at n ≥ 1k** — every family except LinearRegression (both arches) |
 
 Known structural costs, disclosed rather than hidden:
 
@@ -104,8 +107,9 @@ Known structural costs, disclosed rather than hidden:
 Methodology: benchmark sink defeats dead-code elimination;
 `count=10` with benchstat; pinned core on amd64; two machines
 (x86_64 Threadripper PRO 3945WX, Apple M5 Pro arm64) with load
-disclosed per run; hypotheses — including ones designed to find
-bad news — pre-registered before any measurement.
+recorded per run and any cell with a benchstat interval ≥ ±5%
+read as inconclusive on that machine; hypotheses — including ones
+designed to find bad news — pre-registered before any measurement.
 
 ### Deviations from root (all pinned by tests, none accidental)
 
