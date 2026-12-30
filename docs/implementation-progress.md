@@ -91,7 +91,7 @@ Verdicts per `docs/design-benchmarks.md` §3. Empty until WP3 lands.
       (nix/apps.nix); raw runs land in `docs/bench/runs/` (gitignored)
 - [x] Flake `aarch64-darwin` added; `go-race` is now Linux-only via
       `lib.optionalAttrs` (pkgs.gcc is not in the darwin stdenv)
-- [ ] First `nix flake check` on dave-m5 (with the acceptance run below)
+- [x] First `nix flake check` on dave-m5 — aarch64-darwin green; x86_64-linux green on hp5 (2026-12-29 22:24, all checks passed)
 
 ### WP3 — Tier 1 core (in progress)
 
@@ -111,8 +111,8 @@ Verdicts per `docs/design-benchmarks.md` §3. Empty until WP3 lands.
       (stricter than root, which aliases for single-value inputs —
       documented deviation on the function)
 - [x] Suite-1 benchmarks, arms N/G/M/P per design §7 naming
-- [ ] Acceptance run on `l` + dave-m5; `docs/bench/results-phase1.md`
-- [ ] H1, H2, H5 verdicts recorded in the scoreboard
+- [x] Acceptance run on `l` + dave-m5 (+ hp5, the clean x86 column); `docs/bench/results-phase1.md` complete
+- [x] H1, H2, H5 verdicts recorded in the scoreboard
 
 ### WP4 — Tier 1 remainder (code done, benchmarks pending)
 
@@ -132,7 +132,7 @@ Verdicts per `docs/design-benchmarks.md` §3. Empty until WP3 lands.
 - [x] Purity (all 17 never modify input) + alloc pins
 - [x] Suite-2 benchmarks (reduced matrix {f64,u32,i64} + root +
       manual; elementwise/sortbound/moving size classes)
-- [ ] Acceptance run + `results-phase2.md` — the binaries for the
+- [x] Acceptance run + `results-phase2.md` — done on all three machines (Chebyshev breach found, fixed, re-verified)
       2026-12-28 phase-1 runs predate WP4; the next acceptance run
       (with WP5's suite 3) covers both suites
 
@@ -173,7 +173,7 @@ Verdicts per `docs/design-benchmarks.md` §3. Empty until WP3 lands.
       corpus — passed on first run, as delegation predicts
 - [x] 2^53 straddling rows (`TestTier2Float64Limit`)
 - [x] Suite-3 benchmarks (`bench3_test.go`): 11 families, arms N/G/M
-- [ ] Acceptance run + `results-phase3.md` with the H3 verdict
+- [x] Acceptance run + `results-phase3.md` with the H3 verdict — done on all three machines (H3 PASS post-fix; H4 FAILED pre-lever, PASSES post-lever)
       and the H4 quantification — lever decision if H4 exceeds the
       gate
 
@@ -213,9 +213,9 @@ Verdicts per `docs/design-benchmarks.md` §3. Empty until WP3 lands.
 
 ### WP7 — case study and polish (not started)
 
-- [ ] Suite-6 case study; full matrix report; compile-time note
-- [ ] README/DOCUMENTATION + `gen` examples
-- [ ] Upstream-PR checklist started
+- [x] Suite-6 case study; full matrix report; compile-time note — done (all three machines)
+- [x] README/DOCUMENTATION + `gen` examples — README and `gen` examples done; `DOCUMENTATION.md` deliberately not regenerated (decision log)
+- [x] Upstream-PR checklist — complete (`docs/upstream-pr.md` §5 classification, `docs/pr-description.md`); what remains is the maintainer's push and the PR itself
 
 ## dave-m5 runbook
 
