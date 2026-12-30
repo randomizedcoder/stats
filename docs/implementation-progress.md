@@ -286,6 +286,8 @@ files can be traced to conditions.
 
 | 2026-12-29 | WP7 | **Dev tier tuned on measurement, not guesswork.** (1) My "15–20 min" estimate was wrong: the count=3, 1 s sweep took 48 min on both machines, of which only 9 min were timed loops — the rest is Go's per-cell `b.N` ramp-up, paid per cell per count, so cell count and benchtime matter more than count. (2) count=3 was statistically void: benchstat's Mann–Whitney test reaches p=0.10 at best with three samples a side, so every dev cell read "~". Final dev tier: **count=5, 300 ms, ≤131k — 23 min**; validated on m5 against acceptance data: flags the structural effects (LinearRegression +47/+15%, Covariance +13/+15%, WeightedMean +45/+57%), reads true ties as ties (Chebyshev, KendallTau), and its sub-1% "significant" deltas are handled by the pre-registered ±5% noise band. For one family, `BENCH_PAT` + `BENCH_COUNT=5 BENCH_MAX_N=131072` on `bench-gen-pat` takes minutes (`1efca0b`) |
 
+| 2026-12-29 | WP7 | **Clean x86 column landed (hp5) — phases 1 and 2 re-read from it** (`78fac30`). The nine cells the load audit left inconclusive are settled (seven ties/within band; `Median/8/sorted` −10%, `Mean/8` +65% — dispatch, ~6 ns on Zen 1). H6 upgraded to PASS on x86 (+0.05%/−1.35%); H7 confirmed on x86 (−19%/−59%). Two suite-2 deviations attributed with compiler evidence: root's `Min` calls `input.Get(i)` 2–3× per element through `Float64Data` (gen's `MovingMin` −20%); root's `Sum` inlines into its window loop while `Sum[T]` cannot be inlined (gen's `MovingSum` +18%). One hypothesis tested and **rejected**: that root's `sort.Float64sAreSorted` was the interface-dispatched `sort.IsSorted` — in Go 1.27 it is `slices.IsSorted`; not recorded anywhere as a finding. `Mode/all-equal` (gen −16…−20%, same sign on m5) stays unattributed: line-for-line the same algorithm. x86_64 flake check green on hp5 |
+
 ## Post-run log 2026-12-29
 
 | Date | What ran | Load (uptime) | Result artifact |
@@ -301,7 +303,8 @@ files can be traced to conditions.
 | 2026-12-29 18:55–19:43 | Dev tier, first cut (count=3, 1 s, ≤131k), dave-m5 and hp5 — PASS, 1764 rows each, **48 min** (only 9 min of it timed loops) | load 1.9 / 0.08 | `20261229-1855-dave-m5`, `20261229-1855-hp5` |
 | 2026-12-29 19:52–20:06 | Dev tier, 300 ms benchtime (count=3), dave-m5 — PASS, 14 min | load 1.9 | `20261229-1952-dave-m5` |
 | 2026-12-29 20:06–20:29 | **Dev tier final (count=5, 300 ms, ≤131k)**, dave-m5 — PASS, 2940 rows, 23 min | load 1.9 | `20261229-2006-dave-m5` |
-| 2026-12-29 19:40– (in flight) | Acceptance: suites 1–3 + micro, count=10, all sizes, hp5 (the clean x86 column) — then the x86_64 flake check | load 0.00 | `20261229-1940-hp5` |
+| 2026-12-29 19:40–22:24 | **Acceptance: suites 1–3 + micro, count=10, all sizes, hp5 — PASS, 6910 rows, 0 of 691 cells ranged > 1.10×** — the clean x86 column; then the x86_64 `nix flake check`: all checks passed | load 0.08 | `20261229-1940-hp5` |
+| 2026-12-29 22:59– (in flight) | hp5 overnight chain: suite 3 (`bench-gen-s3`) → suites 4+6+matrix (`bench-gen-t3fix`), count=10 — completes the x86 column from the one idle machine | load 0.00 | `<date>-hp5` |
 | 2026-12-29 08:50– | Tier-3 + matrix + case study post-fix, count=10, dave-m5 — PASS | load 1.83 | `docs/bench/runs/20261229-0850-dave-m5` |
 | 2026-12-29 09:40– | Chebyshev + regressions + case study post-fix, count=10, dave-m5 — PASS | load 1.67 | `docs/bench/runs/20261229-0940-dave-m5` |
 | 2026-12-29 10:14– | LinearRegression re-measure (working dispatch), count=10, dave-m5 — PASS | load 2.64 | `docs/bench/runs/20261229-1014-dave-m5` | `docs/bench/runs/20261229-0113-l` |

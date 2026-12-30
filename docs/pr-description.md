@@ -105,11 +105,13 @@ Known structural costs, disclosed rather than hidden:
   record (`docs/bench/results-phase2.md`).
 
 Methodology: benchmark sink defeats dead-code elimination;
-`count=10` with benchstat; pinned core on amd64; two machines
-(x86_64 Threadripper PRO 3945WX, Apple M5 Pro arm64) with load
-recorded per run and any cell with a benchstat interval ≥ ±5%
-read as inconclusive on that machine; hypotheses — including ones
-designed to find bad news — pre-registered before any measurement.
+`count=10` with benchstat; three machines (x86_64 Threadripper PRO
+3945WX pinned to one core, x86_64 Ryzen 5 PRO 2400G idle and
+unpinned — the clean x86 column — and Apple M5 Pro arm64) with load
+and CPU governor recorded per run; any cell with a benchstat
+interval ≥ ±5% read as inconclusive on that machine; hypotheses —
+including ones designed to find bad news — pre-registered before
+any measurement.
 
 ### Deviations from root (all pinned by tests, none accidental)
 

@@ -24,6 +24,8 @@ binary is pinned to core 0 via `taskset -c 0`. A background qemu VM
 | `20261229-1626-l` (suites 1+2, clean re-run) | 9.79 / 11.49 / 12.93 | — | **contaminated** — other sessions' builds ran on the machine from ~17:05 (load 20–35); 253 of 505 cells show a per-iteration max/min above 1.10 |
 
 m5 runs recorded 1.7–5.3 throughout and were disclosed at the time.
+| `20261229-1940-hp5` (suites 1–3, the clean x86 column) | 0.08 / 0.02 / 0.06 | idle | **idle** — 0 of 691 cells range > 1.10× (worst 1.07×); governor `performance`; the run itself reads load 1.00 |
+| `20261229-1855-hp5`, `…-dave-m5` (dev tier) | 0.08 / 0.02 / 0.06 (hp5); 1.9 (m5) | — | clean; dev tier only (`tier: dev`) |
 
 ## Measured effect — a control across two runs
 
@@ -87,6 +89,16 @@ within-run comparison stands as reported.
   environment (`nix run .#sync-hp5`, `bench-hp5`). Its runs are
   labelled `hp5` throughout; the `l` column stays what it was,
   disclosed.
+- **Resolution (hp5, `runs/20261229-1940-hp5`):** the clean x86
+  column exists and settles the nine inconclusive cells — all ties
+  or within the ±5% band except `Median/8/sorted` (−10.4%, in gen's
+  favour) and `Mean/8` (+64.9%, the fast-path dispatch cost, ~6 ns
+  on Zen 1). The table is in `results-phase1.md` ("Clean x86
+  column"). H6, which `l` could not decide, passes there
+  (+0.05% / −1.35%). Suites 4–6 and the matrix run on hp5
+  overnight; until they land, the phase-3/4 x86 columns are the
+  clean `l` runs (`1439-l`, `1523-l`, `1609-l`, load 4.3–6.5, VM
+  present), which stand as disclosed.
 
 ## Rule adopted
 
