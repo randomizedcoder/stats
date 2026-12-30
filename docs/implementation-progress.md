@@ -199,7 +199,8 @@ Verdicts per `docs/design-benchmarks.md` §3. Empty until WP3 lands.
       mid-`l`-run (CPU-light rule), then fully on `l` (x86): vet,
       tests, race, gofmt, golangci-lint, `nix flake check
       --all-systems` — all green
-- [ ] Acceptance run + `results-phase4.md` (m5 in flight; `l` to
+- [x] Acceptance run + `results-phase4.md` — m5, clean `l`, and hp5 (the clean
+      x86 column); all sections complete, nothing pending
       follow)
 
 #### WP6 notes
@@ -288,6 +289,8 @@ files can be traced to conditions.
 
 | 2026-12-29 | WP7 | **Clean x86 column landed (hp5) — phases 1 and 2 re-read from it** (`78fac30`). The nine cells the load audit left inconclusive are settled (seven ties/within band; `Median/8/sorted` −10%, `Mean/8` +65% — dispatch, ~6 ns on Zen 1). H6 upgraded to PASS on x86 (+0.05%/−1.35%); H7 confirmed on x86 (−19%/−59%). Two suite-2 deviations attributed with compiler evidence: root's `Min` calls `input.Get(i)` 2–3× per element through `Float64Data` (gen's `MovingMin` −20%); root's `Sum` inlines into its window loop while `Sum[T]` cannot be inlined (gen's `MovingSum` +18%). One hypothesis tested and **rejected**: that root's `sort.Float64sAreSorted` was the interface-dispatched `sort.IsSorted` — in Go 1.27 it is `slices.IsSorted`; not recorded anywhere as a finding. `Mode/all-equal` (gen −16…−20%, same sign on m5) stays unattributed: line-for-line the same algorithm. x86_64 flake check green on hp5 |
 
+| 2026-12-30 | WP7 | **The x86 column is complete from the one idle machine** (`ae33c79`, `bc0ada6`): phases 3, 4 and the matrix on hp5 agree with the clean `l` runs on every verdict. H4: every n ≥ 1k suite-3 cell within ±0.9%. One new x86-only deviation, disclosed, not a regression: `Correlation` in float32 +8…+11% on hp5 (m5 had it tied) — a two-argument family, the same structural aliasing gap as Covariance/WeightedMean. LinearRegression's struct-copy cost grows with the core's memory cost (+15…+46% m5, +38…+71% l, +48…+96% hp5). Matrix on hp5: all twelve types hold, fast path visible (871 ns vs 3.2–4.6 µs). Scoreboard: nothing pending |
+
 ## Post-run log 2026-12-29
 
 | Date | What ran | Load (uptime) | Result artifact |
@@ -304,7 +307,8 @@ files can be traced to conditions.
 | 2026-12-29 19:52–20:06 | Dev tier, 300 ms benchtime (count=3), dave-m5 — PASS, 14 min | load 1.9 | `20261229-1952-dave-m5` |
 | 2026-12-29 20:06–20:29 | **Dev tier final (count=5, 300 ms, ≤131k)**, dave-m5 — PASS, 2940 rows, 23 min | load 1.9 | `20261229-2006-dave-m5` |
 | 2026-12-29 19:40–22:24 | **Acceptance: suites 1–3 + micro, count=10, all sizes, hp5 — PASS, 6910 rows, 0 of 691 cells ranged > 1.10×** — the clean x86 column; then the x86_64 `nix flake check`: all checks passed | load 0.08 | `20261229-1940-hp5` |
-| 2026-12-29 22:59– (in flight) | hp5 overnight chain: suite 3 (`bench-gen-s3`) → suites 4+6+matrix (`bench-gen-t3fix`), count=10 — completes the x86 column from the one idle machine | load 0.00 | `<date>-hp5` |
+| 2026-12-29 22:59–00:24 | hp5: suite 3, count=10, all sizes — PASS, 1860 rows, 0 of 186 cells ranged > 1.10× | load 0.00 | `20261229-2259-hp5` |
+| 2026-12-29 00:24–01:07 | hp5: suites 4+6+matrix, count=10 — PASS, 1630 rows, 2 of 163 cells ranged > 1.10× (disclosed, neither a close call) | load 0.00 | `20261229-2344-hp5` |
 | 2026-12-29 08:50– | Tier-3 + matrix + case study post-fix, count=10, dave-m5 — PASS | load 1.83 | `docs/bench/runs/20261229-0850-dave-m5` |
 | 2026-12-29 09:40– | Chebyshev + regressions + case study post-fix, count=10, dave-m5 — PASS | load 1.67 | `docs/bench/runs/20261229-0940-dave-m5` |
 | 2026-12-29 10:14– | LinearRegression re-measure (working dispatch), count=10, dave-m5 — PASS | load 2.64 | `docs/bench/runs/20261229-1014-dave-m5` | `docs/bench/runs/20261229-0113-l` |
