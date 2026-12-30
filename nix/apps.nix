@@ -72,6 +72,13 @@ let
     if [ -n "''${BENCH_PHASE:-}" ]; then
       echo "phase: $BENCH_PHASE" >>"$run_dir/environment.txt"
     fi
+    # The frequency governor of the pinned core is part of the
+    # disclosed environment (design-benchmarks §6). Linux cpufreq
+    # only; macOS has no such file and the line is simply absent.
+    governor=/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
+    if [ -r "$governor" ]; then
+      echo "cpufreq governor (cpu0): $(cat "$governor")" >>"$run_dir/environment.txt"
+    fi
     # The tier knobs are part of the record: a dev-tier run (count=3,
     # no 1M cells) is for iteration and must never be read as
     # acceptance data. environment.txt says which is which.
