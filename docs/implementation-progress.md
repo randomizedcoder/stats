@@ -281,6 +281,9 @@ files can be traced to conditions.
 | 2026-12-29 | WP7 | Matrix on l: all twelve types hold (`1609-l`); the float64 fast path shows there too (Mean 747 ns vs 2000–3900). Float sorts cost 2.5–3× integer sorts on this core (m5 ~1.2×) — the same x86 effect as the case-study control. The Tier-3 run's own matrix phase was hit by an interference burst — three *consecutive* cells (int32/int64/uint Median) at ~66 µs with 45–106 µs ranges, while `int` (int64 on amd64) read 26 µs in the same run — so the type could not be the cause. Disclosed, discarded, superseded by the standalone run rather than averaged |
 | 2026-12-29 | WP7 | PR description completed with both machines' final columns (`ed2730f`) |
 
+| 2026-12-29 | WP7 | **Dev benchmark tier added** (`677e4e4`). Measured shape: wall time is per cell (~0.56 s per cell per count on l), so the n=1M cells are a quarter of every suite's cells and 92% of suite 4's time; KendallTau/1M alone is over an hour per arm with a ±12% interval. `bench-gen-dev`: count=3, sizes ≤ 131072, suites 1–4 + case study, ~15–20 min — resolves ≥ ~10% changes, cannot establish a noise-tie. KendallTau/1M is opt-in (`BENCH_KENDALL_FULL=1`). `benchRun` takes `BENCH_COUNT`/`BENCH_BENCHTIME` and stamps the tier into `environment.txt` so a dev run can never be read as acceptance data. Methodology amendment in design-benchmarks §6 |
+| 2026-12-29 | WP7 | `l` is a shared machine and could not be kept clean: its suite-1/2 re-run (`1626-l`) was hit by other sessions' builds (load 20–35) and half its cells carry the burst signature — disclosed in `load-audit.md`, kept as a rough cross-check only. The queued x86_64 flake check was detached from it before it could run on the busy machine. **hp5 added as a fourth environment** (Ryzen 5 PRO 2400G, Zen 1, idle x86_64-linux; `44a2efa`): `sync-hp5`, `bench-hp5` (dev tier by default, tier knobs via env). hp5 chain running: dev tier → acceptance suites 1–3 + micro → flake check; m5 dev tier in parallel |
+
 ## Post-run log 2026-12-29
 
 | Date | What ran | Load (uptime) | Result artifact |
@@ -292,7 +295,9 @@ files can be traced to conditions.
 | 2026-12-29 14:39–15:1x | Suite-3 post-fix re-run, count=10, `l` — PASS, 1860 rows | load 4.31 (background VM) | `docs/bench/runs/20261229-1439-l` |
 | 2026-12-29 15:23–16:0x | Tier-3 post-fix re-run (Chebyshev, regressions, case study, matrix), count=10, `l` — PASS, 1630 rows; its matrix phase caught an interference burst (disclosed, superseded by the run below) | load 6.46 (background VM) | `docs/bench/runs/20261229-1523-l` |
 | 2026-12-29 16:09–16:2x | 12-type matrix, count=10, `l` — PASS, 480 rows (the clean l matrix column) | load 10.8 (own build spike) | `docs/bench/runs/20261229-1609-l` |
-| 2026-12-29 16:26– (in flight) | Clean suites 1+2 + micro, count=10, `l` (re-bases the phase-1/2 l column off the loaded runs) | load 9.8 (own build spike) | `docs/bench/runs/20261229-1626-l` |
+| 2026-12-29 16:26–18:2x | Suites 1+2 + micro, count=10, `l` (intended as the clean x86 column) — PASS, 5050 rows, but **contaminated**: other sessions' builds from ~17:05 (load 20–35); 253/505 cells carry the burst signature | load 9.8, then 20–35 | `docs/bench/runs/20261229-1626-l` |
+| 2026-12-29 (in flight) | Dev tier (count=3, ≤131k, suites 1–4 + case study), hp5 — then acceptance suites 1–3 + micro, count=10, all sizes — then the x86_64 flake check | load 0.00 | `docs/bench/runs/<date>-hp5` |
+| 2026-12-29 (in flight) | Dev tier (count=3, ≤131k), dave-m5 | load 1.9 | `docs/bench/runs/<date>-dave-m5` |
 | 2026-12-29 08:50– | Tier-3 + matrix + case study post-fix, count=10, dave-m5 — PASS | load 1.83 | `docs/bench/runs/20261229-0850-dave-m5` |
 | 2026-12-29 09:40– | Chebyshev + regressions + case study post-fix, count=10, dave-m5 — PASS | load 1.67 | `docs/bench/runs/20261229-0940-dave-m5` |
 | 2026-12-29 10:14– | LinearRegression re-measure (working dispatch), count=10, dave-m5 — PASS | load 2.64 | `docs/bench/runs/20261229-1014-dave-m5` | `docs/bench/runs/20261229-0113-l` |

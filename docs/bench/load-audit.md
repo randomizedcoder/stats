@@ -20,7 +20,8 @@ binary is pinned to core 0 via `taskset -c 0`. A background qemu VM
 | `20261228-2204-l` (phases 2, 3) | 35.90 / 36.94 / 37.27 | idle | **heavily loaded** — 1.5× threads, sustained for the preceding 15 minutes |
 | `20261229-0113-l` (phase 4) | 6.04 / 5.97 / 6.67 | idle | background VM only |
 | `20261229-1439-l` (suite 3, post-fix) | 4.31 / 4.65 / 5.04 | — | background VM only |
-| `20261229-1523-l` (Tier 3, post-fix) | 6.46 / 6.20 / 5.68 | — | background VM only |
+| `20261229-1523-l` (Tier 3, post-fix) | 6.46 / 6.20 / 5.68 | — | background VM only; its matrix phase caught a burst (see `results-matrix.md`) |
+| `20261229-1626-l` (suites 1+2, clean re-run) | 9.79 / 11.49 / 12.93 | — | **contaminated** — other sessions' builds ran on the machine from ~17:05 (load 20–35); 253 of 505 cells show a per-iteration max/min above 1.10 |
 
 m5 runs recorded 1.7–5.3 throughout and were disclosed at the time.
 
@@ -73,9 +74,19 @@ within-run comparison stands as reported.
 - What changes is the **strength** of the `l` column: for the nine
   cells above it is "not determined", not "tied".
 - The suite-1/2 `l` column (phases 1 and 2) rests on the two loaded
-  runs only. A clean re-run of suites 1+2 on `l` is queued (load
-  ~5, which produced ±1 % intervals in `1439-l`); when it lands the
-  flagged cells are re-read against it and this file is updated.
+  runs only. A clean re-run on `l` (`runs/20261229-1626-l`) was
+  attempted and **is itself contaminated**: builds from other
+  sessions on the machine pushed the load to 20–35 for most of its
+  second half, and half its cells carry the burst signature
+  (`ChebyshevDistance`, `Range`, `Winsorize`, the `Moving*`
+  families: every cell; `Mode` 40 of 64). It is kept as a rough
+  cross-check only and feeds no verdict.
+- `l` is a shared machine; its load cannot be controlled from here.
+  The clean x86 column therefore moves to an idle x86 box —
+  **hp5** (Ryzen 5 PRO 2400G, Zen 1, load 0.00), added as a fourth
+  environment (`nix run .#sync-hp5`, `bench-hp5`). Its runs are
+  labelled `hp5` throughout; the `l` column stays what it was,
+  disclosed.
 
 ## Rule adopted
 
