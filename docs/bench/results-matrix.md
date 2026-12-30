@@ -111,3 +111,34 @@ read 26 µs in the same run, so the type could not be the cause.
 The standalone re-run above (tight ranges, the three cells at
 15.8–16.3 µs) supersedes that phase; the affected cells are
 discarded, not averaged.
+
+## hp5 column (x86_64 Zen 1, `runs/20261229-2344-hp5`, count=10)
+
+The matrix phase of the overnight run on the idle box: `Mean` and
+`Median` over all twelve predeclared types, same data, medians of
+ten, ns/op, n=1024:
+
+| type | Mean | Median | per-iteration range (worst of the two) |
+| --- | --- | --- | --- |
+| float64 | **871** | 47178 | 1.00× |
+| float32 | 3225 | 48376 | 1.00× |
+| int | 3324 | 32580 | 1.01× |
+| int8 | 3399 | 28361 | 1.00× |
+| int16 | 3478 | 29724 | 1.01× |
+| int32 | 3556 | 32236 | 1.11× |
+| int64 | 3549 | 32123 | 1.00× |
+| uint | 4466 | 31976 | 1.01× |
+| uint8 | 3264 | 29188 | 1.00× |
+| uint16 | 3297 | 31298 | 1.00× |
+| uint32 | 3311 | 32232 | 1.01× |
+| uint64 | 4579 | 33481 | 1.01× |
+
+Same reading as the `l` column: the float64 fast path is visible
+(871 ns against 3225–4579 for every other type, which pays the
+conversion pass); the two 64-bit unsigned types pay for the exact
+rounding of values above 2^53 (`ed38e95`) while their signed peers,
+which cannot reach it, do not; and the integer `Median` is faster
+than the float ones because the sort runs on the native elements
+without the NaN-aware ordering. The one cell above 1.10×
+(`Mean/int32`, 1.11×) is disclosed and is not a close call.
+

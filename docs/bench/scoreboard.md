@@ -12,13 +12,16 @@ disclosures live in the `results-phase*.md` files.
 | H5 | Tier 1 allocations | **PASS** — scans 0/2400 typed rows; sort-bound = root's exact profile (criterion amended, decisions log) |
 | H6 | No generics stencil/dictionary tax | **PASS on m5** (±0.2%) **and on hp5** (clean x86: +0.05%/−1.35%); l inconclusive (interference, disclosed). Matrix: Mean within ±2.5% across all twelve predeclared types |
 | H7 | Half-width data halves the bytes at n=1M | **CONFIRMED on m5** (Median −20%/−23%) **and hp5** (−19%/−59%), 4 MiB vs 8 MiB; l sorted −70.9%, random noise-tied |
-| H3′ | Tier 3 `[float32]` = manual | **PASS post-fix on m5** — every family ~ except LinearRegression (struct-copy-bound by construction, disclosed); l pending |
-| H4′ | Tier 3 `[float64]` = root | **PASS post-fix on m5 at n ≥ 1k** — every family ~ or ≤ ±0.5% except LinearRegression (+44%, the two mandatory series copies, disclosed) |
+| H3′ | Tier 3 `[float32]` = manual | **PASS post-fix on three machines** — every family ~ except LinearRegression (struct-copy-bound by construction, disclosed) and Correlation on x86 (hp5 +8…+11%, the two-argument structural gap, disclosed) |
+| H4′ | Tier 3 `[float64]` = root | **PASS post-fix on three machines at n ≥ 1k** — every family ~ or within ±3% except LinearRegression (+15…+96% across the machines, the two mandatory series copies; grows with the core's memory cost, disclosed) |
 
-Pending: hp5's suite-3 and suites-4/6/matrix columns (running
-overnight) — they will make the x86 column come entirely from the
-one idle machine; the `l` phase-3/4 columns (clean, load 4.3, qemu
-VM present) stand until then and are not expected to change.
+Nothing is pending. The x86 column comes entirely from the one
+idle machine from phase 1 to the matrix (`1940-hp5`, `2259-hp5`,
+`2344-hp5`); the `l` phase-3/4 columns (clean, load 4.3–6.5, qemu
+VM present) stand as corroboration and agree with it on every
+verdict. One x86-only deviation surfaced on hp5 and is disclosed
+above: `Correlation` in float32 (+8…+11%, two-argument structural
+gap).
 
 **Load disclosure (corrected 2026-12-29):** the `l` runs for phases
 1–3 were not idle — they started at load 14.9 and 35.9 (24 threads).

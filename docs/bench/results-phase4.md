@@ -200,12 +200,45 @@ kernel). `gen[float64]`: +93% at n=8 (two copies on a 61 ns op),
 (one 11.5-minute iteration each, n=10) and are inconclusive on `l`
 by the load-audit rule; m5's clean +1.1% decides.
 
+## hp5 column (clean x86, `runs/20261229-2344-hp5` — load 0.00)
+
+Suites 4, 6 and the matrix on the idle Zen 1 box, count=10, all
+sizes, KendallTau n=1M opt-out as everywhere. 2 of 163 cells carry a
+per-iteration range above 1.10× (`MatrixMean/int32/1024`, 1.11×;
+`LinearRegression/float64/1048576`, 1.15× — a 30 ms memory-bound
+cell); neither is a close call.
+
+- **H4 extension (Tier 2 `[float64]` vs root)** — 10 cells
+  noise-tied, 13 within ±5%, 4 beyond 15%, and the four are all
+  `LinearRegression`: **+84.3% / +59.7% / +48.5% / +95.7%** at
+  8 / 1k / 131k / 1M. The same struct-copy boundary as on m5
+  (+15…+46%) and `l` (+38…+71%), larger on the older core: the two
+  mandatory series copies are memory traffic, which Zen 1 pays
+  relatively more for than compute. Every other family — Entropy,
+  Sigmoid, Correlation, Spearman, KendallTau (≤ 131k) — is tied or
+  within ±1.3%.
+- **H3′ (Tier 3 `[float32]` vs manual-float32)** — Entropy,
+  Sigmoid, Spearman, SoftMax, AutoCorrelation tied or within ±3.2%;
+  `LinearRegression` +18…+40% (struct copies, as on m5); and one
+  family m5 had tied is **not** tied on x86: `Correlation`
+  **+7.5% / +7.5% / +10.8% / +8.1%**. It is a two-argument family
+  (data and weights), so it carries the structural gap the phase-3
+  two-arg families have (`Covariance` +24%, `WeightedMean` +74% on
+  hp5): the manual arm converts once by exploiting the benchmark's
+  data==weights aliasing, gen converts both arguments by contract.
+  Disclosed; same mechanism, smaller because the Pearson loop itself
+  is a larger share of the cell.
+- **H4′ (Tier 3 `[float64]` vs root)** — every family tied or
+  within ±3% except `LinearRegression` (the same four cells).
+- **Case study, uint32 median** — gen vs manual: −48.8% / −37.0% /
+  −19.8% at 8 / 1k / 1M (`l`: −49.7 / −57.7 / −32.1).
+
 ## Scoreboard additions
 
 | hypothesis | verdict |
 | --- | --- |
-| H3 (Tier 3) | PASS post-fix (float32 ~ manual except LinearRegression, struct-copy-bound by construction; l pending) |
-| H4 (Tier 3) | PASS post-fix at n ≥ 1k (all families ~ except LinearRegression, disclosed) |
+| H3 (Tier 3) | PASS post-fix (float32 ~ manual except LinearRegression, struct-copy-bound by construction — on all three machines) and except Correlation on x86 (+8…+11%, two-arg structural gap, disclosed) |
+| H4 (Tier 3) | PASS post-fix at n ≥ 1k (all families ~ except LinearRegression, disclosed: +15…+46% m5, +38…+71% l, +48…+96% hp5) |
 
 ## Follow-ups
 
