@@ -7,7 +7,7 @@
 #
 #   nix run .#bench-gen-smoke   # fast validity pass (~10s), no output files
 #   nix run .#bench-gen         # acceptance matrix -> docs/bench/runs/<date>-<host>/
-#   nix run .#bench-gen-dev     # dev tier: count=3, no 1M cells (~15 min); iterate on this
+#   nix run .#bench-gen-dev     # dev tier: count=5, 300ms, no 1M cells (~20 min); iterate on this
 #   nix run .#sync-m5           # rsync the tree to the Apple Silicon box
 #   nix run .#bench-m5          # sync-m5 + acceptance run there + pull results back
 #   nix run .#sync-hp5          # rsync the tree to the idle x86_64 box
@@ -173,19 +173,32 @@ in
     ''}/bin/bench-gen-t3fix";
   };
 
-  # The dev tier: iterate in minutes, accept once. count=3 and no
-  # 1M cells (BENCH_MAX_N=131072) cut suites 1-4 plus the case study
-  # from about three hours to fifteen-odd minutes on the pinned
-  # amd64 core. It detects changes of roughly ten percent and up; it
+  # The dev tier: iterate in minutes, accept once. count=5, a
+  # 300 ms benchtime and no 1M cells (BENCH_MAX_N=131072) cut suites
+  # 1-4 plus the case study to roughly twenty minutes. count=5 is
+  # the floor, not a convenience: benchstat's Mann-Whitney test
+  # cannot reach p < 0.05 below four samples per side (three give
+  # p = 0.10 at best, so every cell reads "~" no matter how large
+  # the effect), and five give p = 0.008 for a clean separation.
+  # Most of
+  # a benchmark's wall time is the per-cell ramp-up Go does to find
+  # b.N, paid once per cell per count — so the cell count and the
+  # benchtime matter more than the count (measured on hp5: count=3
+  # at 1 s took 48 min, of which 9 min were timed loops).
+  # The dev tier detects changes of roughly ten percent and up; it
   # cannot establish a noise-tie (the acceptance gates need n=10 and
   # the 1M cells), and environment.txt labels it `tier: dev`.
+  # For a single family, scope the pattern instead:
+  #   BENCH_PAT='^BenchmarkGenMean' BENCH_COUNT=3 BENCH_MAX_N=131072 \
+  #     nix run .#bench-gen-pat
   bench-gen-dev = {
     type = "app";
     program = "${mkBenchApp "bench-gen-dev" ''
       ${benchPrelude}
       export BENCH_TIER=dev
-      export BENCH_COUNT="''${BENCH_COUNT:-3}"
+      export BENCH_COUNT="''${BENCH_COUNT:-5}"
       export BENCH_MAX_N="''${BENCH_MAX_N:-131072}"
+      export BENCH_BENCHTIME="''${BENCH_BENCHTIME:-300ms}"
       export BENCH_PHASE="dev tier: suites 1-4 + case study"
       ${benchRun "^(BenchmarkGen|BenchmarkCaseStudy)"}
     ''}/bin/bench-gen-dev";

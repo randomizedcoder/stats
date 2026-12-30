@@ -42,4 +42,4 @@ source with `GOPROXY=off`, `GOTOOLCHAIN=local`, `GOFLAGS=-mod=mod` and
 `CGO_ENABLED=0` (`go-race` overrides the last one: the race detector
 needs cgo). Anything that tries to reach the network fails loudly.
 
-- `nix run .#bench-gen-dev` — dev tier: count=3, sizes up to 131072, suites 1–4 + case study (~15–20 min). For iteration only; it cannot establish a noise-tie, and `environment.txt` labels it `tier: dev`.
+- `nix run .#bench-gen-dev` — dev tier: count=5, 300 ms benchtime, sizes up to 131072, suites 1–4 + case study (~20 min). For iteration only; it cannot establish a noise-tie, and `environment.txt` labels it `tier: dev`. Count is 5 because benchstat cannot reach p < 0.05 with fewer than four samples per side.

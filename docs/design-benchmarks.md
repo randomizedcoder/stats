@@ -208,20 +208,29 @@ runs inside `b.N`.
   "idle" against their own recorded load of 15 and 36
   (`docs/bench/load-audit.md`).
 - **Run tiers (amended 2026-12-29)**: iterate on the dev tier
-  (`nix run .#bench-gen-dev`: count=3, sizes ≤ 131072, suites 1–4
-  and the case study, ~15–20 minutes) and accept on the full tier
-  (count=10, every size, `nix run .#bench-gen`) once per milestone.
-  The measured shape behind it: wall time is per *cell*, not per
-  size (≈ 0.56 s per cell per count on `l`), the n=1M cells are a
-  quarter of every suite's cells and 92% of suite 4's time, and
+  (`nix run .#bench-gen-dev`: count=5, 300 ms benchtime, sizes
+  ≤ 131072, suites 1–4 and the case study, ~20 minutes), scope a
+  single family with `BENCH_PAT` plus `BENCH_COUNT=5
+  BENCH_MAX_N=131072` on `bench-gen-pat` for a matter of minutes,
+  and accept on the full tier (count=10, every size, `nix run
+  .#bench-gen`) once per milestone. The measured shape behind it:
+  most of a run's wall time is the per-cell ramp-up Go performs to
+  find `b.N`, paid once per cell per count (on hp5, count=3 at 1 s
+  took 48 minutes, of which 9 were timed loops), so the cell count
+  and the benchtime matter more than the count; the n=1M cells are
+  a quarter of every suite's cells and 92% of suite 4's time; and
   KendallTau's n=1M cell alone is over an hour per arm while
   carrying a ±12% interval — so it is opt-in
-  (`BENCH_KENDALL_FULL=1`). The dev tier resolves changes of
-  roughly ten percent and up; it cannot establish a noise-tie, so
-  no gate is ever read from it. `environment.txt` records the tier
-  on every run. Short runs are also the answer to a shared machine:
-  a twenty-minute run contaminated by a load burst is cheap to
-  repeat, a two-hour one is not.
+  (`BENCH_KENDALL_FULL=1`). **Count 5 is the floor, not a
+  convenience**: benchstat's Mann–Whitney test cannot reach
+  p < 0.05 below four samples per side — at three, the best case
+  is p = 0.10 and every cell reads "~" however large the effect.
+  The dev tier resolves changes of roughly ten percent and up; it
+  cannot establish a noise-tie, so no gate is ever read from it.
+  `environment.txt` records the tier on every run. Short runs are
+  also the answer to a shared machine: a twenty-minute run
+  contaminated by a load burst is cheap to repeat, a two-hour one
+  is not.
 - **No constants**: all timed inputs come from package vars; nothing
   the compiler could fold; results always reach the sink.
 
