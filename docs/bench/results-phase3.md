@@ -137,12 +137,37 @@ manual arm converts once by exploiting the benchmark's
 data==weights aliasing; `gen` converts both arguments by contract —
 disclosed above, not a regression).
 
+## Post-fix re-run on the clean x86 column (hp5, `runs/20261229-2259-hp5` — load 0.08)
+
+Suite 3 on the idle Zen 1 box (0 of 186 cells with a per-iteration
+range above 1.10×; governor `performance`). This is the x86 column
+the load audit asked for; it agrees with `1439-l` and m5.
+
+**H4 PASSES on hp5.** `gen[float64]` vs root: of 38 cells, 27 are
+noise-tied and 11 significant — every n ≥ 1024 cell within ±0.9%
+(Mean +0.6% / +0.3% at 1k/1M, Variance ~, Covariance ~,
+WeightedMean +0.9% at 1k, the sort-bound families −0.3…+0.8%);
+geomean +3.1%, all of it the n=8 column. At n=8 the fast-path
+dispatch costs ~6 ns per call on Zen 1: Mean +64.8% (9.6 → 15.9 ns),
+WeightedMean +48.5%, Covariance +13.7%, StandardDeviation +5.8%,
+Variance +3.6% — the same lever price as on `l` (~2.6 ns) and m5
+(~1 ns), scaled by the core.
+
+**H3: single-input families tied.** `gen[uint32]` vs
+manual-uint32 at n=1024: Mean +1.3%, Variance +0.5%,
+StandardDeviation +0.5%, and every sort-bound family
+(PercentileT2, Quartile, InterQuartileRange, Midhinge, Trimean,
+MedianAbsoluteDeviation) noise-tied. The two-arg families keep
+their disclosed structural gap: Covariance +24.1% / +24.5% / +26.6%,
+WeightedMean +73.6% / +84.1% / +74.5% at 1k / 131k / 1M — between
+the `l` (+16…+19% / +63…+86%) and m5 figures, same mechanism.
+
 ## Scoreboard
 
 | hypothesis | verdict |
 | --- | --- |
-| H3 | **PASS post-fix for single-input families** (sort-bound tied pre- and post-fix; scans tied post-fix; n=8 pays ~1 ns dispatch, disclosed; two-arg families structurally slower — aliasing, disclosed, not a regression) |
-| H4 | **FAILED pre-lever, PASSES post-lever on both machines** (pre-lever breach on the record above: l Mean/1k +158%; post-lever l every n ≥ 1k cell within ±1.5%, m5 noise-tied; n=8 pays the dispatch, disclosed) |
+| H3 | **PASS post-fix for single-input families on three machines** (sort-bound tied pre- and post-fix; scans tied post-fix on m5, clean `l` and hp5; n=8 pays the dispatch — ~1 ns on m5, ~2.6 ns on Zen 3, ~6 ns on Zen 1 — disclosed; two-arg families structurally slower — aliasing, disclosed, not a regression) |
+| H4 | **FAILED pre-lever, PASSES post-lever on three machines** (pre-lever breach on the record above: l Mean/1k +158%; post-lever l every n ≥ 1k cell within ±1.5%, hp5 within ±0.9%, m5 noise-tied; n=8 pays the dispatch, disclosed) |
 
 ## Follow-ups
 
