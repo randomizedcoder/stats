@@ -276,6 +276,11 @@ files can be traced to conditions.
 
 | 2026-12-29 | WP7 | **Load disclosure corrected.** Every `l` run was labelled "idle" in the results docs and this log, but each run's `environment.txt` recorded otherwise: phase 1 started at load 14.88, phases 2–3 at **35.90** (1.5× threads), phase 4 at 6.04. A background qemu VM (up since 12-28 11:28) was present for every run. Control experiment (the `root` arm is identical code in the loaded `2204-l` and the clean `1439-l`): 93/111 suite-3 cells tie, 16 move ≤ 5 %, and the two longest cells (`PercentileT2` at 131k/1M) were inflated 15 % with ±9–18 % intervals. Nine `2204-l` cells with intervals ≥ ±10 % are relabelled inconclusive on l (none flips a verdict; m5's clean run decides each). `docs/bench/load-audit.md` records the table, the control, and the rule adopted: quote `environment.txt` verbatim, flag ≥ ±5 % intervals as inconclusive, disclose any start above 0.5× threads |
 
+| 2026-12-29 | WP7 | **Phase 4 closed on both machines.** l's post-fix Tier-3 column (`1523-l`): every family noise-tied vs root at n ≥ 1k except LinearRegression (+38…+71% on x86 vs +15…+46% on arm64 — the two struct copies cost more here). KendallTau x86 record: 690 s/op at n=1M (2× m5), gen within ~4%; the 1M cells carry ±12% intervals (11.5-min iterations) and are inconclusive on l by the audit rule — m5's +1.1% decides |
+| 2026-12-29 | WP7 | Case study on l is *more* favourable to gen (−50/−58/−32% vs m5's −47/−24/−21%), and the root-arm control shows the reason is not gen: root's float64 `Median` is disproportionately slow on this x86 core at small n (37.6 vs 10.7 µs at n=1k, identical code, 3.5×) while gen's uint32 sort is 1.8×. Reported as found on both machines; no cherry-picking. The case-study code comment ("3 kernel round trips") was stale — both arms make two conversion passes, gen's are separate with their own allocation; corrected |
+| 2026-12-29 | WP7 | Matrix on l: all twelve types hold (`1609-l`); the float64 fast path shows there too (Mean 747 ns vs 2000–3900). Float sorts cost 2.5–3× integer sorts on this core (m5 ~1.2×) — the same x86 effect as the case-study control. The Tier-3 run's own matrix phase was hit by an interference burst — three *consecutive* cells (int32/int64/uint Median) at ~66 µs with 45–106 µs ranges, while `int` (int64 on amd64) read 26 µs in the same run — so the type could not be the cause. Disclosed, discarded, superseded by the standalone run rather than averaged |
+| 2026-12-29 | WP7 | PR description completed with both machines' final columns (`ed2730f`) |
+
 ## Post-run log 2026-12-29
 
 | Date | What ran | Load (uptime) | Result artifact |
@@ -285,7 +290,9 @@ files can be traced to conditions.
 | 2026-12-29 07:59– | Suite-3 post-fix re-run, count=10, dave-m5 — PASS, 1860 rows | load 1.84 | `docs/bench/runs/20261229-0759-dave-m5` |
 | 2026-12-29 01:13–15:2x | Suite 4 + case study + matrix, count=10, `l` — PASS (KendallTau n=1M ≈ 13 min/iteration on the pinned core) | load 6.04 (background VM) |
 | 2026-12-29 14:39–15:1x | Suite-3 post-fix re-run, count=10, `l` — PASS, 1860 rows | load 4.31 (background VM) | `docs/bench/runs/20261229-1439-l` |
-| 2026-12-29 15:23– (in flight) | Tier-3 post-fix re-run (Chebyshev, regressions, case study), count=10, `l` | load 6.46 (background VM) | `docs/bench/runs/20261229-1523-l` |
+| 2026-12-29 15:23–16:0x | Tier-3 post-fix re-run (Chebyshev, regressions, case study, matrix), count=10, `l` — PASS, 1630 rows; its matrix phase caught an interference burst (disclosed, superseded by the run below) | load 6.46 (background VM) | `docs/bench/runs/20261229-1523-l` |
+| 2026-12-29 16:09–16:2x | 12-type matrix, count=10, `l` — PASS, 480 rows (the clean l matrix column) | load 10.8 (own build spike) | `docs/bench/runs/20261229-1609-l` |
+| 2026-12-29 16:26– (in flight) | Clean suites 1+2 + micro, count=10, `l` (re-bases the phase-1/2 l column off the loaded runs) | load 9.8 (own build spike) | `docs/bench/runs/20261229-1626-l` |
 | 2026-12-29 08:50– | Tier-3 + matrix + case study post-fix, count=10, dave-m5 — PASS | load 1.83 | `docs/bench/runs/20261229-0850-dave-m5` |
 | 2026-12-29 09:40– | Chebyshev + regressions + case study post-fix, count=10, dave-m5 — PASS | load 1.67 | `docs/bench/runs/20261229-0940-dave-m5` |
 | 2026-12-29 10:14– | LinearRegression re-measure (working dispatch), count=10, dave-m5 — PASS | load 2.64 | `docs/bench/runs/20261229-1014-dave-m5` | `docs/bench/runs/20261229-0113-l` |
