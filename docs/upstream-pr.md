@@ -98,11 +98,24 @@ Note: upstream's own CI already runs the arm64 matrix and enforces
 
 ## 6. Submission mechanics
 
-- Fork: this repo's `main` is the fork branch; upstream remote is
-  `github.com/montanaflynn/stats`. Squash/rebase the WP commits
-  into reviewable units (gen package, tests, benchmarks, docs).
-- Target branch: upstream `master`. CI runs `go vet`, `gofmt`,
-  golangci-lint, and the test matrix.
-- Title candidates: "Add generic statistics package `stats/gen`" —
-  the upstream README already advertises `Float64Data`, so position
-  gen as its sibling, not its replacement.
+- Fork: `randomizedcoder/stats`, default branch `master`; upstream
+  is `github.com/montanaflynn/stats` (target branch `master`).
+- **The PR title must be a conventional commit.** Upstream's
+  `.github/workflows/pr-title.yml` enforces
+  `^(feat|fix|perf|docs|test|refactor|chore|ci)(\(scope\))?!?: …`
+  and fails the check otherwise. Use:
+  **`feat(gen): add a generic statistics package stats/gen`** — the
+  upstream README already advertises `Float64Data`, so gen is
+  positioned as its sibling, not its replacement.
+- **Staging PR in the fork: `randomizedcoder/stats#1`**
+  (`generics-design` → `master`, opened 2026-12-30). It exists to
+  review the whole change as one diff and to run upstream's CI
+  against the branch on GitHub's own runners. All checks green:
+  `pr-title`, `lint` (golangci-lint), `tests` (ubuntu-latest and
+  ubuntu-24.04-arm × Go 1.27.4 and stable — this is where the 100%
+  coverage gate runs), and the benchmark `compare` jobs on both
+  architectures, each reporting *"0 benchmarks more than 35% slower
+  with p < 0.05"* for the root package, base against head — CI's own
+  confirmation that root is unaffected. Squash/rebase into
+  reviewable units before submitting upstream (gen package, tests,
+  benchmarks, docs).

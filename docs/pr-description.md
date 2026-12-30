@@ -1,4 +1,7 @@
-# PR description draft — "Add generic statistics package `stats/gen`"
+# PR description draft — "feat(gen): add a generic statistics package stats/gen"
+
+(The title is a conventional commit because upstream's `pr-title.yml`
+rejects anything else — see `docs/upstream-pr.md` §6.)
 
 Assembled per `docs/upstream-pr.md` §2, with all three machines'
 final post-fix columns. Paste target: the PR body (with the tables'

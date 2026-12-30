@@ -291,6 +291,8 @@ files can be traced to conditions.
 
 | 2026-12-30 | WP7 | **The x86 column is complete from the one idle machine** (`ae33c79`, `bc0ada6`): phases 3, 4 and the matrix on hp5 agree with the clean `l` runs on every verdict. H4: every n ≥ 1k suite-3 cell within ±0.9%. One new x86-only deviation, disclosed, not a regression: `Correlation` in float32 +8…+11% on hp5 (m5 had it tied) — a two-argument family, the same structural aliasing gap as Covariance/WeightedMean. LinearRegression's struct-copy cost grows with the core's memory cost (+15…+46% m5, +38…+71% l, +48…+96% hp5). Matrix on hp5: all twelve types hold, fast path visible (871 ns vs 3.2–4.6 µs). Scoreboard: nothing pending |
 
+| 2026-12-30 | PR | **Fork-internal PR opened: `randomizedcoder/stats#1`** (`generics-design` → `master`, 106 files). Upstream's CI ran against the branch on GitHub's runners and is green on every check: PR title, golangci-lint, the four-job test matrix on amd64 and arm64 (Go 1.27.4 and stable; the 100% coverage gate passes there), and the benchmark `compare` jobs, each reporting "0 benchmarks more than 35% slower with p < 0.05" for the root package base vs head. One thing learned for the upstream submission: the PR title must be a conventional commit (`pr-title.yml`), so it is `feat(gen): add a generic statistics package stats/gen` — recorded in `docs/upstream-pr.md` §6. Pushing and opening the PR were done with the `randomizedcoder` identity; nothing was sent upstream |
+
 ## Post-run log 2026-12-29
 
 | Date | What ran | Load (uptime) | Result artifact |
