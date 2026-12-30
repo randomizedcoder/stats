@@ -168,19 +168,23 @@ func TestCapDims(t *testing.T) {
 
 // KendallTau's n=1M cell is opt-in: it costs over an hour per arm
 // and carries a ±12% interval, so the default tiers stop at 131k.
-func TestKendallDimsDefaultStopsAt131k(t *testing.T) {
+// The contract is relative to the suite's own cells, so it holds
+// under any BENCH_MAX_N (the dev tier caps the sizes before these
+// tests run, and the cap is a hard limit the opt-in cannot lift).
+func TestKendallDims(t *testing.T) {
+	t.Setenv("BENCH_KENDALL_FULL", "1")
+	if got, want := kendallDims(), suite2Dims(""); !slices.Equal(got, want) {
+		t.Fatalf("with BENCH_KENDALL_FULL=1, KendallTau cells = %v, expected the suite's own %v", got, want)
+	}
+
 	t.Setenv("BENCH_KENDALL_FULL", "")
+	if got, want := kendallDims(), capDims(suite2Dims(""), kendallDefaultMaxSize); !slices.Equal(got, want) {
+		t.Fatalf("by default, KendallTau cells = %v, expected %v (the suite's cells up to %d)", got, want, kendallDefaultMaxSize)
+	}
+
 	for _, d := range kendallDims() {
 		if d.size > kendallDefaultMaxSize {
 			t.Fatalf("default KendallTau cells include size %d, above %d", d.size, kendallDefaultMaxSize)
 		}
-	}
-	if !slices.ContainsFunc(kendallDims(), func(d benchDim) bool { return d.size == kendallDefaultMaxSize }) {
-		t.Fatalf("default KendallTau cells should still include size %d", kendallDefaultMaxSize)
-	}
-
-	t.Setenv("BENCH_KENDALL_FULL", "1")
-	if !slices.ContainsFunc(kendallDims(), func(d benchDim) bool { return d.size == 1048576 }) {
-		t.Fatal("BENCH_KENDALL_FULL=1 should include the n=1M cell")
 	}
 }
