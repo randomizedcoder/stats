@@ -90,6 +90,42 @@ monomorphic-loop fix (in the re-run) narrows but does not remove
 the per-call conversion, by design. Users who need the floor
 convert once and call root — the package doc says so.
 
+### `l` column (post-fix, `runs/20261229-1523-l`)
+
+**Median of a uint32 sensor array**, amd64:
+
+| n | manual | gen | delta |
+| --- | --- | --- | --- |
+| 8 | 131.0n | 66n | **−49.7%** |
+| 1024 | 38.88µ | 16.45µ | **−57.7%** |
+| 1048576 | 115.8m | 78.6m | **−32.1%** |
+
+More favourable than m5 (−47/−24/−21%), and the reason is in the
+control, not in gen: root's own float64 `Median` is
+disproportionately slow on this x86 core at small n — identical
+code, 37.6 µs vs 10.7 µs on m5 at n=1k (3.5×), while gen's uint32
+sort is 15.0 vs 8.5 µs (1.8×) and the machine gap at n ≥ 131k is a
+consistent ~1.6× for both arms. The manual arm inherits root's
+float64 sort; gen's native uint32 sort does not pay it. Both
+machines' columns are reported; neither is cherry-picked.
+
+**float32 pipeline** (floor / manual / gen, ns):
+
+| n | float64 floor | manual f32 | gen f32 | gen vs manual |
+| --- | --- | --- | --- | --- |
+| 8 | 114 | 112 | 166 | **+48.0%** |
+| 1024 | 5,983 | 7,130 | 10,511 | **+47.4%** |
+| 1048576 | 6,232,636 | 7,508,120 | 7,298,142 | −2.8% (overlapping ranges — tied) |
+
+The x86 converter makes the multi-step penalty larger than on m5 at
+n ≤ 1k. Both arms make two conversion passes — gen converts the
+input in for `Mean` and again for `StandardDeviation`; the manual
+arm converts in once and fuses the convert-out with the z-score
+loop — but gen's two are separate passes each with their own
+allocation, and on this machine that costs more than on arm64. At
+n=1M the compute dominates and the arms tie. The conclusion above
+stands, with a wider margin on this machine.
+
 ## Post-fix re-run (m5, `runs/20261229-0850` + `runs/20261229-0940`)
 
 With the fast path, monomorphic loops, and the series conversion
@@ -128,6 +164,41 @@ now sits with the pack (Min 445 ns class, Median 8.5 µs, Mode
 `Mean/float64` shows the fast path directly: 0.5 µs vs 1.2 µs for
 every other type (delegation without the copy). Full table in
 `results-matrix.md`.
+
+## `l` column (post-fix, `runs/20261229-1523-l`, load 6.5)
+
+Tier-3 families, both fixes in the binary, amd64:
+
+| family, `gen[float64]` vs root | n=8 | n=1024 | n=131072 | n=1048576 |
+| --- | --- | --- | --- | --- |
+| Entropy | +3.9% | ~ | ~ | ~ |
+| Sigmoid | +5.2% | ~ | ~ | −4.1% |
+| SoftMax | +3.9% | ~ | ~ | −1.7% |
+| Correlation | +3.7% | ~ | ~ | ~ |
+| Spearman | n/a | ~ | ~ | ~ |
+| AutoCorrelation | +28.8% | ~ | ~ | ~ |
+| LinearRegression | +94.1% | **+52.4%** | **+37.8%** | **+71.0%** |
+
+Same shape as m5: every family noise-tied at n ≥ 1k except
+LinearRegression, whose two mandatory struct copies cost more on
+x86 (+38…+71%) than on arm64 (+15…+46%).
+
+`gen[float32]` vs manual-float32 at n ≥ 1k: Entropy, Sigmoid,
+Spearman noise-tied; Correlation +4.4…+8.3% (two float32
+conversions against the manual arm's one per direction, on the
+x86 converter); LinearRegression +26…+31%. SoftMax and
+AutoCorrelation have no manual arm (no manual comparator in the
+suite) — their float64 comparison above is the test.
+
+**KendallTau, x86 record** (`runs/20261229-0113-l`, pre-fix binary;
+the conversion cost is amortized by the O(n²) kernel): root
+61 n / 695 µs / 10.8 s / **690 s** per op at 8 / 1k / 131k / 1M
+(twice m5's per-op time — arm64's single core is faster on this
+kernel). `gen[float64]`: +93% at n=8 (two copies on a 61 ns op),
+~ at 1k, +3.1% at 131k, +3.7% at 1M (±12%). `gen[float32]`: +92%,
+~, +2.0%, +9.6% (±12%). The two 1M cells carry ±12% intervals
+(one 11.5-minute iteration each, n=10) and are inconclusive on `l`
+by the load-audit rule; m5's clean +1.1% decides.
 
 ## Scoreboard additions
 

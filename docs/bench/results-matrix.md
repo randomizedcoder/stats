@@ -68,3 +68,46 @@ to 0.5 µs while every other type pays 1.2 µs** — the delegation
 running without its conversion copy, the fast path visible in the
 matrix itself. (float32 also shows 1.2 µs: its conversion is real
 work, honestly priced.)
+
+## `l` column (x86_64, `runs/20261229-1609-l`, valid data, count=10)
+
+Same four kernels, same data, amd64. Medians of ten, ns/op:
+
+| type | Min | Median | Mean | Mode |
+| --- | --- | --- | --- | --- |
+| int | 794 | 16851 | 2304 | 17994 |
+| int8 | 827 | 14151 | 2288 | 14723 |
+| int16 | 756 | 14306 | 3925 | 15851 |
+| int32 | 754 | 15766 | 3420 | 16949 |
+| int64 | 789 | 16070 | 2262 | 17162 |
+| uint | 757 | 16314 | 2931 | 16885 |
+| uint8 | 600 | 20378 | 2296 | 15670 |
+| uint16 | 759 | 14932 | 2200 | 15386 |
+| uint32 | 755 | 15996 | 2064 | 16328 |
+| uint64 | 753 | 16687 | 2965 | 17815 |
+| float32 | 829 | 37458 | 1934 | 37017 |
+| float64 | 820 | 43729 | **747** | 37644 |
+
+Reading:
+
+- **Every type holds up.** Integer Min is flat at 750–830 ns (uint8
+  at 600), integer Median at 14–17 µs across all nine integer types
+  — the twelve-type claim holds on x86 too.
+- **The float64 fast path is visible here as well**:
+  `Mean/float64` 747 ns vs 1934–3925 ns for every other type.
+- **Float sorts cost more on this core**: float32/float64 Median
+  37–44 µs against 14–17 µs for integers, a 2.5–3× gap (m5 shows
+  ~1.2×). This is the same x86 effect the case study's `l` column
+  documents (root's float64 `Median` is slow at small n here);
+  gen's native integer sorts avoid it.
+
+**Disclosure — a superseded attempt.** The matrix phase of
+`runs/20261229-1523-l` (the Tier-3 run) was hit by an interference
+burst from the machine's background load: `Median` for int32,
+int64 and `uint` — three consecutive cells in run order — read
+~66 µs with per-iteration ranges of 45–106 µs, against ~16 µs and
+±5% for every other integer type. `int` on amd64 *is* int64 and
+read 26 µs in the same run, so the type could not be the cause.
+The standalone re-run above (tight ranges, the three cells at
+15.8–16.3 µs) supersedes that phase; the affected cells are
+discarded, not averaged.

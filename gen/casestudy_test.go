@@ -62,10 +62,11 @@ func BenchmarkCaseStudyFloat32Pipeline(b *testing.B) {
 				return z, nil
 			})
 		})
-		// Arm M: convert once to float64, run the root pipeline,
-		// convert back once. The conversion count differs from arm G
-		// (1 in + 1 out vs 3 kernel round trips) — that difference is
-		// the finding this table reports.
+		// Arm M: convert once to float64, run the root pipeline, and
+		// fuse the convert-back with the z-score loop. Arm G converts
+		// the input in twice (once per kernel call), each with its
+		// own allocation; that extra pass is the finding this table
+		// reports.
 		b.Run("manual-float32-pipeline/"+d.String(), func(b *testing.B) {
 			data := benchData[float32](d.size, d.pattern)
 			benchSlice(b, data, func(in []float32) ([]float32, error) {
