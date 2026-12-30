@@ -331,6 +331,20 @@ H5: PASS (0 allocs/op on every Tier 1 row)
   drift) and the `go-race` check is Linux-only (`pkgs.gcc` does not
   exist on aarch64-darwin). dave-m5 is a shared work Mac — runs are
   opportunistic, and each results file discloses its load average.
+- **A fourth environment, an idle x86 box — hp5** (amended
+  2026-12-29): `l` turned out to be uncontrollably shared (a qemu
+  VM and other sessions' builds; every run before the audit started
+  at load 15–36 on 24 threads). hp5 (Ryzen 5 PRO 2400G, Zen 1, x86_64
+  NixOS, synced with `nix run .#sync-hp5`, driven by `bench-hp5`)
+  is idle and carries the clean x86 column from the phase-1/2
+  acceptance run onward (`runs/20261229-1940-hp5`: 0 of 691 cells
+  with a per-iteration range above 1.10×). It is unpinned because
+  nothing else runs there. It is an older core than `l`, so its
+  per-call overheads are larger (the Tier 2 fast-path dispatch is
+  ~6 ns at n=8 on Zen 1 against ~1 ns on m5) — a useful stress on
+  the small-n cells, not a defect. `benchRun` also records the
+  cpufreq governor (Linux) since this machine was added; both x86
+  boxes report `performance`.
 
 ## 10. Out of scope
 
