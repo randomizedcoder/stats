@@ -66,7 +66,34 @@ m5 column (pre-fix, `runs/20261228-2246-dave-m5`): H1-extension
 conversions shrink the manual arm's penalty; every cell still
 favors gen, p=0.000); Chebyshev confirmed; the rest tied.
 
-## Allocations
+## hp5 column (clean x86) — 2026-12-29
+
+`runs/20261229-1940-hp5`, load 0.08 before start, 0 of 691 cells
+with a per-iteration range above 1.10×. This is the x86 column the
+loaded `l` runs could not provide.
+
+- **H1 extension** — gen[uint32] vs `manual-uint32` over all 37
+  suite-2 cells: −57.9% … −85.7%, every cell favouring gen
+  (p=0.000). PASS, no exceptions.
+- **H2 extension** — gen[float64] vs root over the same 37 cells:
+  14 noise-tied, 14 within ±5%, 6 in 5–15%, 3 beyond 15%. Cells
+  beyond ±5%:
+
+  | Cell | root | gen[float64] | delta | reading |
+  | --- | --- | --- | --- | --- |
+  | `MovingMin/1024` | 14.78 µs | 11.86 µs | **−19.7%** | root's per-window `Min` calls `input.Get(i)` 2–3× per element through the `Float64Data` interface; gen ranges over the slice. The dispatch cost the design predicted (§2), in gen's favour |
+  | `MovingSum/1024` | 5.22 µs | 6.17 µs | **+18.2%** | root's `Sum` is inlinable and vanishes into its window loop; the generic `Sum[T]` is never inlined, so each window pays a real call through its dictionary. The one structural cost in the suite; m5 shows the same sign (+10%) |
+  | `MovingMedian/1024` | 95.5 µs | 86.0 µs | −10.0% | same mechanism as `MovingMin` (per-window `Median`) |
+  | `Clip/1024`, `/131072`, `/1M` | | | −8.2%, −5.1%, −5.4% | gen faster; not attributed (line-for-line algorithm) |
+  | `ChebyshevDistance/8` | 20.66 ns | 22.80 ns | +10.4% | +2.1 ns fixed cost of the hoisted float-branch check; tied at every n ≥ 1024 (131k: +2.0%, 1M: +1.2%) — the fix holds on a third x86 microarchitecture |
+  | `Range/8` | 28.5 ns | 23.9 ns | −16.0% | gen faster, n=8 only |
+  | `Product/8` | 8.72 ns | 8.01 ns | −8.1% | gen faster, n=8 only |
+
+  Every n ≥ 1024 cell is a tie or within ±10% except the two
+  moving-window cells, which are explained above and in the
+  deviations list. The `l` ChebyshevDistance column (+174%/+163%
+  pre-fix) is superseded: **+2.0% / +1.2% post-fix on clean x86.**
+
 
 Tier 1 scan families allocate 0 (pinned by
 `purity2_test.go`/`TestGenWP4AllocFree`: Range, Product,
