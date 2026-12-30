@@ -197,6 +197,16 @@ runs inside `b.N`.
   interleaved rounds absorb drift — but the report records the governor
   state. The two CI architectures (amd64, arm64 in `bench.yml`) stay,
   because float behavior differs (FMA).
+- **Load disclosure (amended 2026-12-29)**: the run's own
+  `environment.txt` load average is the sole authority and is quoted
+  verbatim in every results table — never a recollection. A cell
+  whose benchstat interval is ≥ ±5% is inconclusive on that machine
+  regardless of p-value, and the cleanest machine decides it. A run
+  that starts above ~0.5× the machine's thread count is disclosed
+  as loaded and its long cells (≥ 10 ms/op) are suspect by default.
+  Adopted after the `l` column's early runs were found labelled
+  "idle" against their own recorded load of 15 and 36
+  (`docs/bench/load-audit.md`).
 - **No constants**: all timed inputs come from package vars; nothing
   the compiler could fold; results always reach the sink.
 
