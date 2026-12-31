@@ -37,18 +37,6 @@ func Spearman[T Float](data1, data2 []T) (T, error) {
 	return T(f), nil
 }
 
-// KendallTau calculates Kendall's tau-b rank correlation between
-// two slices of any float type, counting concordant and discordant
-// pairs like the root package.
-func KendallTau[T Float](data1, data2 []T) (T, error) {
-	f, err := stats.KendallTau(toF64(data1), toF64(data2))
-	if err != nil {
-		var zero T
-		return zero, err
-	}
-	return T(f), nil
-}
-
 // AutoCorrelation gets the autocorrelation of a slice of any float
 // type at the given lag, in [-1, 1], delegating to the hardened
 // float64 kernel.

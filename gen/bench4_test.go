@@ -1,7 +1,9 @@
 package gen_test
 
 import (
+	"math/rand"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/montanaflynn/stats"
@@ -210,5 +212,90 @@ func benchSeries[T gen.Float](b *testing.B, op func() (gen.Series[T], error)) {
 	for i := 0; i < b.N; i++ {
 		s, err := op()
 		benchmarkSink, _ = float64(len(s)), err
+	}
+}
+
+// kendallPairDims lists the KendallTauPairs cells. By default only
+// n=1024: the pairs there are shuffled, reversed or drawn from a
+// small alphabet, so the root package's loop mispredicts on them and
+// is several times slower than on a variable compared with itself,
+// and at 131,072 one iteration takes minutes. The larger sizes run
+// with BENCH_KENDALL_FULL=1.
+func kendallPairDims() []benchDim {
+
+	sizes := []int{1024}
+	if os.Getenv("BENCH_KENDALL_FULL") == "1" {
+		sizes = nil
+		for _, d := range dims("random") {
+			if d.size >= 1024 {
+				sizes = append(sizes, d.size)
+			}
+		}
+	}
+	var out []benchDim
+	for _, size := range sizes {
+		for _, pattern := range []string{"shuffled", "reversed", "ties"} {
+			out = append(out, benchDim{size, pattern})
+		}
+	}
+	return out
+}
+
+// benchPair returns two variables of the size in the relation named
+// by the pattern, from the benchmark's seeded generator: shuffled is
+// one a permutation of the other, reversed one the negation of the
+// sorted other, and ties values from a small alphabet in both.
+func benchPair(size int, pattern string) (x, y []float64) {
+	r := rand.New(rand.NewSource(7))
+	x = benchData[float64](size, "random")
+	switch pattern {
+	case "shuffled":
+		y = slices.Clone(x)
+		r.Shuffle(len(y), func(i, j int) { y[i], y[j] = y[j], y[i] })
+	case "reversed":
+		slices.Sort(x)
+		y = make([]float64, size)
+		for i, v := range x {
+			y[i] = -v
+		}
+	case "ties":
+		for i := range x {
+			x[i] = float64(r.Intn(8))
+			y = append(y, float64(r.Intn(5)))
+		}
+	}
+	return x, y
+}
+
+// BenchmarkGenKendallTauPairs times KendallTau on two variables that
+// are not the same: the relationship between them decides how the
+// root package's pair loop branches and how many runs of equal x the
+// sorted count meets.
+func BenchmarkGenKendallTauPairs(b *testing.B) {
+	for _, d := range kendallPairDims() {
+		x, y := benchPair(d.size, d.pattern)
+		b.Run("root/"+d.String(), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				benchmarkSink, _ = stats.KendallTau(x, y)
+			}
+		})
+		b.Run("float64/"+d.String(), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				benchmarkSink, _ = gen.KendallTau(x, y)
+			}
+		})
+		b.Run("float32/"+d.String(), func(b *testing.B) {
+			x32, y32 := toSlice[float32](x), toSlice[float32](y)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				v, _ := gen.KendallTau(x32, y32)
+				benchmarkSink = float64(v)
+			}
+		})
 	}
 }
