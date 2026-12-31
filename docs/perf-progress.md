@@ -1,0 +1,156 @@
+# Performance work — progress
+
+Branch: `generics-design` · Plan: `docs/perf-implementation-plan.md` ·
+Design: `docs/design-perf.md` · Updated: 2026-12-30
+
+How this file is used:
+
+- Every completed task links its evidence (commit, results file, or
+  check run). A task without evidence is not done.
+- Every work package's completion gets a dated entry in the Decisions
+  & deviations section — including the ones that went exactly to
+  plan, so an absence of notes is meaningful.
+- A target (P1–P7) is marked met only from a base-versus-head
+  measurement on an idle machine, recorded in `docs/bench/results-perf.md`.
+  Dev-tier or scoped runs never decide a target.
+- Machine names: `hp5` = x86_64-linux (Ryzen 5 PRO 2400G, idle — the
+  measurement machine); `dave-m5` = aarch64-darwin (Apple M5 Pro);
+  `l` = x86_64-linux (Threadripper PRO 3945WX, shared — not used
+  for cited numbers).
+
+## Status snapshot
+
+| WP | Deliverable | Status | Commit / evidence |
+| --- | --- | --- | --- |
+| — | Monotonic-deque moving extrema (landed before this plan) | **Done** — reviewed and verified on idle hp5 | `1fb911c`; `docs/bench/review-moving-extrema.md` |
+| P0 | A/B harness, shared random-input helper, suite-2 deque cells | Not started | — |
+| P1 | A2 `Describe`: one sort | Not started | — |
+| P2 | A1 `KendallTau` O(n log n) | Not started | — |
+| P3 | A6 crossover per type; A5 `Range` one pass | Not started | — |
+| P4 | A3 selection for single order statistics | Not started | — |
+| P5 | A4 `MovingMedian` two heaps | Not started | — |
+| P6 | B1 `MovingSum` sliding, integer types | Not started | — |
+| P7 | Upstream proposals; final acceptance run; scoreboard | Not started | — |
+
+## Target scoreboard
+
+Targets are registered in `docs/design-perf.md` §7.2 before any
+measurement. A miss is recorded here as a miss.
+
+| # | Item | Target shape | Accept if | Verdict | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| P1 | `Describe` | n=1M, 9 percentiles | ≥ 4×; n=8 with 1 percentile ≤ +10% and ≤ +1 alloc | — | — |
+| P2 | `KendallTau` | n=100,000 | ≥ 50×; all-equal-x ≥ 10×; n ≤ N₀ noise-tied; ≤ 64 MB at n=1M | — | — |
+| P3 | moving-extrema crossover | float64, window 16 | ≥ 1.8×; integers at windows 16–31 ≤ +5% | — | — |
+| P4 | `Range` | n=1024, 1M | ≥ 35%; n=8 ≤ +10% | — | — |
+| P5 | selection | `Median`, n=1M | ≥ 2×; n=8…64 ≤ +10%; all-equal at 1M ≥ 2× | — | — |
+| P6 | `MovingMedian` | w=1000, n=100,000 | ≥ 10×; w=4 ≤ +10%; ≤ 3 allocs | — | — |
+| P7 | `MovingSum` (integers) | w=1000, n=100,000 | ≥ 20×; floats noise-tied | — | — |
+
+## Work package detail
+
+Each list mirrors the plan. A box is checked here when the task is
+committed, with its evidence in the Decisions & deviations log.
+
+### Before this plan — the deque (`1fb911c`)
+
+- [x] Monotonic-deque `MovingMin`/`MovingMax`, crossover
+      `window >= 32 && windows >= 64`, stack storage to window 64
+- [x] Fixed-vector differential tests at every crossover constant,
+      with signed zeros, NaN payloads, ring wrap, sorted and
+      reversed input, a named type
+- [x] Ad-hoc benchmark `BenchmarkMovingExtrema` and a results
+      section (measured on a loaded `l`; superseded below for
+      citation by the idle hp5 run)
+
+Verified for this plan (`docs/bench/review-moving-extrema.md`):
+on hp5, base `8915ba4` against head `1fb911c`, n=100,000 random —
+58× / 56× at window 1000 (float64 / uint32), 3.1× at window 32,
+tied at 16; one extra allocation above window 64; all-NaN input
+3.0× slower. A seeded random oracle of 1,800 cases over seven
+patterns is bitwise equal to the scalar reference and to root for
+non-NaN values.
+
+### P0 — harness
+
+- [ ] `perf-ab` app in `nix/apps.nix`
+- [ ] `gen/oracle_test.go`: `randomInput[T]` over the ten patterns
+- [ ] Suite-2 wide-window cell for the moving extrema
+- [ ] Seeded random differential for the moving extrema committed
+- [ ] Validation run reproduces the deque review
+
+### P1 — A2 `Describe`
+
+- [ ] `percentileOfSorted`
+- [ ] `Describe` single-sort path
+- [ ] Oracle: `percentileOfSorted` vs `gen.Percentile[T]`; `Describe`
+      new vs old
+- [ ] `BenchmarkGenDescribe`
+- [ ] P1 measured on hp5; recorded; committed
+
+### P2 — A1 `KendallTau`
+
+- [ ] Merge-count implementation with run handling
+- [ ] Crossover N₀ measured and set
+- [ ] Oracle: root parity on the fixed rows and all ten patterns
+- [ ] Permanent benchmark cells
+- [ ] P2 measured on hp5 (memory at n=1M reported); recorded;
+      committed
+- [ ] `design-generics.md` §3.5 note
+
+### P3 — A6 crossover, A5 `Range`
+
+- [ ] Forced-on probe measured on hp5 and m5; two constants chosen
+- [ ] `useMovingDeque` per type class; crossover rows updated
+- [ ] `Range` single pass with oracle rows
+- [ ] P3 and P4 measured on hp5; recorded; two commits
+
+### P4 — A3 selection
+
+- [ ] `gen/select.go` introselect
+- [ ] `Median`, `PercentileNearestRank`, `Percentile` on selection
+- [ ] Crossover S₀ measured and set
+- [ ] Oracle against the sort path and root
+- [ ] P5 measured on hp5; recorded; committed
+
+### P5 — A4 `MovingMedian`
+
+- [ ] Generic heap of `{value, index}`
+- [ ] Heap path behind a crossover; NaN count; lazy eviction
+- [ ] Invariant checks in tests
+- [ ] Oracle over all ten patterns, even and odd w
+- [ ] P6 measured on hp5; recorded; committed
+
+### P6 — B1 `MovingSum`
+
+- [ ] Sliding path for integer types behind a crossover
+- [ ] Oracle incl. wrapping input
+- [ ] P7 measured on hp5; recorded; committed
+
+### P7 — upstream proposals and close-out
+
+- [ ] `docs/upstream-perf-proposals.md`
+- [ ] Full acceptance tier on hp5 against the last acceptance run
+- [ ] `results-perf.md` summary table
+- [ ] Scoreboard rows P1–P7
+- [ ] PR description paragraph
+
+## Decisions & deviations log
+
+| date | item | decision |
+| --- | --- | --- |
+| 2026-12-30 | scope | **Exactness over speed.** Only changes that keep every returned value bit-identical are in scope; floating-point re-association is excluded outright, which rejects sliding float windows and one-pass variance (`design-perf.md` §4, C1–C3). |
+| 2026-12-30 | A2 | **`Describe` takes only the sorts.** A fused single pass for its six scalars was considered and dropped: root's `Mean` and deviation functions carry overflow hardening (a rescaling branch, a scaled variance) that a native rewrite would have to reproduce. The repeated sorts are the win; the scalars stay with the functions that compute them today. |
+| 2026-12-30 | A1 | **`KendallTau` becomes native in `gen`** — the one delegated function this work implements natively, because an asymptotic win cannot be had through delegation. Correctness rests on the integer-count argument (identical counts give an identical `float64`) and the oracle. |
+| 2026-12-30 | A1 | **Root's infinity quirk in `KendallTau` is mirrored, not fixed.** Two equal infinities are not a tie under root's subtraction rule. A rewrite that "corrected" this would return a different number; it is pinned by an oracle pattern instead. |
+| 2026-12-30 | B2–B4 | **Upstream proposals only.** Pass fusion, histogram binning, and a partial shuffle live in root functions that `gen` delegates to; implementing them natively would turn delegated functions into hand-written numerics for a constant-factor gain. |
+| 2026-12-30 | review | **The deque's crossover is conservative.** Measured on hp5: the deque wins from window 12–16 for `float64` and from 16–32 for `uint32`; the predicate `window >= 32` leaves 2–2.5× on the table for floats at windows 16–31. Tracked as P3. |
+| 2026-12-30 | review | **The deque path is unguarded by the suites** (suite 2 uses window 4). A wide-window cell and the random oracle are P0 tasks. |
+| 2026-12-30 | review | **The deque's citable numbers are the idle run's.** The commit's results table came from `l` at load 39–41 (82×/71×/59×/37×); under the load rule the hp5 figures (58×/56×/37×/55×) are cited, or both with the load disclosed. |
+
+## Run log
+
+| when | what | machine · load | artifact |
+| --- | --- | --- | --- |
+| 2026-12-30 16:22 | moving extrema, base vs head, n=100,000 (loaded; indicative only) | `l` · load 39.24–41.41 | `runs/20261230-1622-l-moving-deque/` |
+| 2026-12-30 ~17:00 | moving extrema, base `8915ba4` vs head `1fb911c`, count=10, plus crossover map at windows 4–64 and window-count crossover | `hp5` · load 0.00 | `docs/bench/review-moving-extrema.md` |
