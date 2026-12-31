@@ -298,6 +298,15 @@ truncates for Integer), T3 = Tier 3 (Float only), — = not generified
 | `Float64Data` methods | — | root API (§7.3 for the follow-up) |
 | `StdDevP/S`, `VarP/S`, `LinReg`, `ExpReg`, `LogReg` | — | legacy aliases; only canonical names port |
 
+Two rows above have gained a native path since this classification
+was written (`design-perf.md`): `KendallTau` counts its pairs in
+O(n log n) from 256 elements on, and `Describe` builds one sorted
+image for all its percentiles. Both stay in their tiers — below 256
+`KendallTau` delegates as before, and `Describe` reads its
+percentiles with the root package's formula — and in each the oracle
+is the delegated call or the root package itself, so the tier's
+parity argument still holds.
+
 That is **all 87 eligible functions** generified: 116 exported minus 20
 `Norm*` (parametric scalars), minus 7 legacy aliases, minus `Ncr` and
 `LoadRawData` (§3.9) leaves 87, and every one has a tier above.

@@ -11,6 +11,7 @@ its ratio moves by more than ten points between the layouts
 
 | Item | Target | Measured on hp5 | Verdict | Commit | Run |
 | --- | --- | --- | --- | --- | --- |
+| P2 `KendallTau`, O(n log n) | n=100k: ≥ 50×; worst pattern (all-equal x) ≥ 10×; n ≤ crossover noise-tied; ≤ 64 MB at n=1M | **222×** (float64) at n=131,072; all-equal x 379×; n=8 tied; 20 MiB at n=1M; 915× at n=1M (count=1) | **Kept.** All four targets met (P2 below) | `18b3297`, `71d915f` | `runs/20261230-2151-…`, `runs/20261230-2244-…`, `runs/20261230-2311-…` (hp5) |
 | P1 `Describe`, one sort | n=1M, 9 percentiles: ≥ 4×; n=8, 1 percentile: ≤ +10% and ≤ +1 allocation | **8.4×** (float64) and 8.3× (uint32) on random data; 3.2× and 3.6× on sorted data; bad-news case −1.9%, 0 allocations | **Kept.** Target met on random data; on sorted data the win is bounded below 4× by the five scalar passes (P1 below) | `abd0de3` | `runs/20261230-2041-perf-BenchmarkGenDescribe-hp5` |
 
 ## P1 — `Describe` sorts the data once
@@ -85,3 +86,96 @@ straightforward implementation as its reference and agrees with it
 on fixed corner cases and on random input from all eleven oracle
 patterns over six types, on amd64 and on arm64 (where the compiler
 may fuse multiply-add; it fuses both sides alike).
+
+## P2 — `KendallTau` counts its pairs in O(n log n)
+
+Old is `f50afb1`, new is `fe21132` (the count) with `71d915f` (the
+all-equal-x cells), hp5 idle throughout, go 1.27.5. The old path
+delegated to the root package's double loop over all n(n−1)/2 pairs;
+from 256 elements the new path orders the data by x and counts each
+element's pairs with the earlier runs of equal x from a rank tree
+over y. Three runs, each clean:
+
+| Run | Cells | count | Layouts |
+| --- | --- | --- | --- |
+| `20261230-2151-perf-BenchmarkGenKendallTauPairs-hp5` | default cells: the existing cells at 8 to 131,072, and two-variable cells at 1,024 | 10 | 2 |
+| `20261230-2244-perf-…-allequalx-hp5` | all-equal x at 131,072 (`BENCH_KENDALL_FULL=1`) | 10 | 2 |
+| `20261230-2311-perf-…-1048576-hp5` | the existing cells at 1,048,576 (`BENCH_KENDALL_FULL=1`) | 1 | 1 |
+
+No cell moved more than 1.4 points between the layouts in either
+two-layout run. The million-element run used a single count and a
+single layout because one iteration of the base takes about 17
+minutes on each of its three arms; the head side's `root` arm, which
+is unchanged, takes the same again. Its ratios carry no interval.
+
+**Target shape — x against itself, the existing cells**
+
+| Size | Type | Old | New | Speed-up |
+| --- | --- | --- | --- | --- |
+| 131,072 | float64 | 15,416.8 ms | 69.5 ms | **222×** |
+| 131,072 | float32 | 15,380.2 ms | 71.7 ms | 215× |
+| 1,048,576 | float64 | 1,006.5 s | 1.100 s | **915×** |
+| 1,048,576 | float32 | 1,035.8 s | 1.207 s | 858× |
+
+The `root` arm is the control: 15.42 s → 15.42 s at 131,072 and
+1,007.3 s → 1,005.3 s at 1,048,576, the same loop on both sides.
+
+**Worst pattern — all-equal x.** One run of the whole length, at
+131,072: float64 15,990 ms → 42.2 ms (**379×**), float32 15,967 ms →
+42.3 ms, against a registered floor of 10×. The sorted count is
+quickest on this input, not slowest: one run meets no per-run
+overhead and its elements ask the tree only once.
+
+**Two variables that are not the same, n=1,024**
+
+| Relationship | Old (float64) | New | Speed-up |
+| --- | --- | --- | --- |
+| one a shuffle of the other | 3.099 ms | 274.5 µs | 11.3× |
+| one the reverse of the other | 1.025 ms | 91.7 µs | 11.2× |
+| small alphabet in both | 3.457 ms | 138.5 µs | 25.0× |
+
+These relationships make the root package's loop mispredict (the
+shuffle costs it 3.3× the same-variable case at this size), which is
+why they are in the inventory.
+
+**Memory.** The new path allocates about 20 bytes per element for
+float64 (2.51 MiB at 131,072; 20.0 MiB at 1,048,576 in 4
+allocations) and 36 MiB at 1,048,576 for float32, against the
+registered limit of 64 MB. The old path allocated nothing for
+float64.
+
+**Crossover.** `BenchmarkKendallCrossover` times the two kernels on
+the same data, count=10, one CPU, on hp5
+(`runs/20261230-2110-hp5-kendall-crossover/`):
+
+| n | y = x | reversed | shuffled | small alphabet |
+| --- | --- | --- | --- | --- |
+| 128 | loop 15.7 µs, count 19.8 µs | loop 17.2, count 10.2 | loop 42.7, count 20.5 | loop 34.1, count 14.8 |
+| 256 | loop 61.4 µs, count 47.4 µs | loop 66.5, count 21.5 | loop 188.0, count 48.8 | loop 168.1, count 30.2 |
+
+256 is the smallest size at which the count is faster on every
+pattern: 23% on the loop's best case (a variable against itself),
+68%, 74% and 82% on the others. At 128 it is 26% slower than the
+loop on the best case, so the crossover lies between the two and
+`kendallCrossoverN` is 256.
+
+**Must-not-regress case — n ≤ crossover.** Below 256 both sides run
+the same delegated call. At n=8: float64 103.1 → 103.0 ns, tied
+(p=0.591); float32 180.6 → 181.7 ns (+1.2 ns, p=0.001), the one
+comparison the new function makes before delegating.
+
+**Exactness.** The counts are exact integers and the closing
+arithmetic is the root package's, expression for expression, so the
+result is the same `float64` bit for bit. Two of the root package's
+rules that a comparison-based rewrite would miss are mirrored: two
+equal infinities are not a tie (their difference is NaN), so a run
+of equal infinities in x is classified by index order, and pairs
+with equal infinities in y and differing x are discordant when x is
+larger at the earlier index — a rule the design did not list and
+the oracle's fixed cases forced into the light. The oracle holds
+the root package's function as its reference on 33 fixed cases read
+both ways and on random input from every pairing of the eleven
+oracle patterns at every size to 300 and at 1,000 to 4,096 on a
+subset, on amd64 and on arm64; it found two bugs before the count
+was right (pairs of equal y within a run, and concordant pairs
+counted twice).

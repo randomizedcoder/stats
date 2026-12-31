@@ -1,7 +1,7 @@
 # Performance work — progress
 
 Branch: `generics-design` · Plan: `docs/perf-implementation-plan.md` ·
-Design: `docs/design-perf.md` · Updated: 2026-12-30 (P0, P1 complete)
+Design: `docs/design-perf.md` · Updated: 2026-12-31 (P0–P2 complete)
 
 How this file is used:
 
@@ -25,7 +25,7 @@ How this file is used:
 | — | Monotonic-deque moving extrema (landed before this plan) | **Done** — reviewed and verified on idle hp5 | `1fb911c`; `docs/bench/review-moving-extrema.md` |
 | P0 | A/B harness, shared random-input helper, suite-2 deque cells | **Done** — validated | `5fd5e6a`, `b3dae6f`; `runs/20261230-1917-perf-BenchmarkMovingExtrema-hp5` |
 | P1 | A2 `Describe`: one sort | **Done** — kept; target met on random data, bounded below it on sorted data | `abd0de3`; `runs/20261230-2041-perf-BenchmarkGenDescribe-hp5` |
-| P2 | A1 `KendallTau` O(n log n) | Not started | — |
+| P2 | A1 `KendallTau` O(n log n) | **Done** — kept; all four targets met | `18b3297`, `71d915f`; `runs/20261230-2151-…`, `…-2244-…`, `…-2311-…` (hp5) |
 | P3 | A6 crossover per type; A5 `Range` one pass | Not started | — |
 | P4 | A3 selection for single order statistics | Not started | — |
 | P5 | A4 `MovingMedian` two heaps | Not started | — |
@@ -40,7 +40,7 @@ measurement. A miss is recorded here as a miss.
 | # | Item | Target shape | Accept if | Verdict | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | P1 | `Describe` | n=1M, 9 percentiles | ≥ 4×; n=8 with 1 percentile ≤ +10% and ≤ +1 alloc | random: **8.4×** float64, 8.3× uint32; sorted: 3.2×, 3.6×; n=8, 1 percentile: −1.9%, 3 → 3 allocations | **Met on random data; partial miss on sorted data**, where the win is bounded at ~3.2× by the fixed scalar passes (`results-perf.md`) |
-| P2 | `KendallTau` | n=100,000 | ≥ 50×; all-equal-x ≥ 10×; n ≤ N₀ noise-tied; ≤ 64 MB at n=1M | — | — |
+| P2 | `KendallTau` | n=100,000 | ≥ 50×; all-equal-x ≥ 10×; n ≤ N₀ noise-tied; ≤ 64 MB at n=1M | 131,072: **222×** float64, 215× float32; all-equal x **379×**; n=8 tied; 20 MiB (float64), 36 MiB (float32) at 1M; 915× at 1M (count=1) | **Met**, all four (`results-perf.md`) |
 | P3 | moving-extrema crossover | float64, window 16 | ≥ 1.8×; integers at windows 16–31 ≤ +5% | — | — |
 | P4 | `Range` | n=1024, 1M | ≥ 35%; n=8 ≤ +10% | — | — |
 | P5 | selection | `Median`, n=1M | ≥ 2×; n=8…64 ≤ +10%; all-equal at 1M ≥ 2× | — | — |
@@ -119,13 +119,28 @@ non-NaN values.
 
 ### P2 — A1 `KendallTau`
 
-- [ ] Merge-count implementation with run handling
-- [ ] Crossover N₀ measured and set
-- [ ] Oracle: root parity on the fixed rows and all eleven patterns
-- [ ] Permanent benchmark cells
-- [ ] P2 measured on hp5 (memory at n=1M reported); recorded;
-      committed
-- [ ] `design-generics.md` §3.5 note
+- [x] Count with run handling in `gen/kendall.go`: order by x, a
+      Fenwick tree over y ranks, a run added only after all its
+      elements have asked; concordant pairs by subtraction
+      (`18b3297`)
+- [x] Crossover N₀ = 256, from `BenchmarkKendallCrossover` on idle
+      hp5 (`runs/20261230-2110-hp5-kendall-crossover/`): at 256 the
+      count is faster on every pattern (23–82%); at 128 it is 26%
+      slower on the loop's best case
+- [x] Oracle (`gen/kendall_oracle_test.go`): root's own function as
+      the reference, 33 fixed cases read both ways (ties, equal
+      infinities in x alone, in y alone, in both, mixed signs), every
+      pairing of the eleven patterns at every length to 300 and 1,000
+      to 4,096 on a subset, plus the public function on both sides of
+      the crossover; amd64 and arm64
+- [x] Permanent cells: `BenchmarkGenKendallTauPairs` — two variables
+      that are not the same (shuffled, reversed, small alphabet,
+      all-equal x), 1,024 by default and the larger sizes with
+      `BENCH_KENDALL_FULL=1` (`18b3297`, `71d915f`)
+- [x] Measured on hp5 in three clean runs, memory at n=1M reported,
+      recorded in `results-perf.md`, committed `perf(gen): count
+      KendallTau's pairs in O(n log n)`
+- [x] `design-generics.md` §3.5 note
 
 ### P3 — A6 crossover, A5 `Range`
 
@@ -177,6 +192,9 @@ non-NaN values.
 | 2026-12-30 | B2–B4 | **Upstream proposals only.** Pass fusion, histogram binning, and a partial shuffle live in root functions that `gen` delegates to; implementing them natively would turn delegated functions into hand-written numerics for a constant-factor gain. |
 | 2026-12-30 | review | **The deque's crossover is conservative.** Measured on hp5: the deque wins from window 12–16 for `float64` and from 16–32 for `uint32`; the predicate `window >= 32` leaves 2–2.5× on the table for floats at windows 16–31. Tracked as P3. |
 | 2026-12-30 | review | **The deque path is unguarded by the suites** (suite 2 uses window 4). A wide-window cell and the random oracle are P0 tasks. |
+| 2026-12-30 | P2 | **The count mirrors two index-order rules of the root package that the design did not list.** A pair with equal infinities in y and differing x is discordant when x is larger at the earlier index: `dy` is NaN and does not change sign when the pair is read the other way, so the classification depends on index order. A comparison-based rewrite would naturally count it differently. Fixed cases force it; the design's §5.1 rule is mirrored, not corrected. |
+| 2026-12-30 | P2 | **The crossover is the smallest size at which nothing is lost, not the point of equality.** Equality on the loop's best case lies near 190; at 256 the count wins on every pattern, so `kendallCrossoverN` is 256. |
+| 2026-12-30 | P0 | **`perf-ab` keeps marked test files off the base side.** A test file naming things only the head has (the kernel timed below its crossover, and the oracle that reaches it) cannot compile on the base revision; a line `// perf-ab: head-only` keeps it out of the copy. The marker sits on the smallest file it can, so the two binaries stay as alike as possible (`fe21132`). |
 | 2026-12-30 | P1 | **The target is met on random data and missed on sorted data, and both are recorded.** The P1 target (n=1M, 9 percentiles, ≥ 4×) named no data pattern. Random data gives 8.4×; already-sorted data gives 3.2×, because `sort.Float64s` is ten times cheaper on sorted input, so the eight removed sorts were small and the five fixed summary passes dominate. No one-sort design exceeds ~3.2× there. Treated as a partial miss, not redefined as a pass. |
 | 2026-12-30 | P1 | **The reference is the per-percentile implementation, kept in the test file.** `Describe` and `DescribePercentileFunc` share `describeScalars`; `gen.Percentile[T]` still delegates per call, so the oracle's ground truth is independent of the new path. |
 | 2026-12-30 | P0 | **The deque kernel is placement-sensitive, and so is the scan.** Unchanged `gen` code runs at 1.7 ms or 2.7 ms at window 1000 depending only on which test files are linked into the binary (code alignment on Zen 1; ruled out: compiler version, load, heap and data layout). The harness therefore measures every pair in two code layouts and flags cells whose ratio moves by more than ten points. The deque's wide-window win is quoted as a range: 37–69× for float64, 37× for uint32 (`review-moving-extrema.md`, "Code layout"). |
@@ -193,3 +211,8 @@ non-NaN values.
 | 2026-12-30 18:47 | `perf-ab` validation, first attempt: started at load 3.44 (own sync and build just before) | `hp5` · 3.44 / 3.49 / 1.52 → **not citable** | deleted; superseded by 19:17 |
 | 2026-12-30 19:17 | `perf-ab 8915ba4` validation, `^BenchmarkMovingExtrema$`, count=10, 80 ms, two layouts, go 1.27.5 | `hp5` · 0.05 / 0.31 / 0.45 at start, clean throughout | `runs/20261230-1917-perf-BenchmarkMovingExtrema-hp5/` |
 | 2026-12-30 20:41 | P1: `perf-ab 7b6b8a0`, `^BenchmarkGenDescribe$`, count=10, 80 ms, two layouts, go 1.27.5 | `hp5` · 0.08 at start, peak 1.02, clean throughout | `runs/20261230-2041-perf-BenchmarkGenDescribe-hp5/` |
+| 2026-12-30 21:10 | P2: `BenchmarkKendallCrossover`, the two kernels in one binary, count=10, 300 ms, `-cpu 1` | `hp5` · 0.00 before and after | `runs/20261230-2110-hp5-kendall-crossover/` |
+| 2026-12-30 21:38 | P2 first attempt: the base side did not compile (a head-only test file was copied across) | `hp5` · 0.00 | deleted; superseded by 21:51 and the head-only marker |
+| 2026-12-30 21:51 | P2: `perf-ab f50afb1`, `^BenchmarkGenKendallTau(Pairs)?$`, count=10, 80 ms, two layouts | `hp5` · 0.00 at start, clean throughout | `runs/20261230-2151-perf-BenchmarkGenKendallTauPairs-hp5/` |
+| 2026-12-30 22:44 | P2: all-equal x at 131,072, `BENCH_KENDALL_FULL=1`, count=10, two layouts | `hp5` · 0.00 at start, clean throughout | `runs/20261230-2244-perf-…-allequalx-hp5/` |
+| 2026-12-30 23:11 | P2: n=1,048,576, `BENCH_KENDALL_FULL=1 BENCH_COUNT=1 BENCH_LAYOUTS=1` (one base iteration is 17 min per arm) | `hp5` · 0.00 at start, clean throughout | `runs/20261230-2311-perf-…-1048576-hp5/` |
