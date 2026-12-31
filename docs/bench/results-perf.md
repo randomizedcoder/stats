@@ -11,6 +11,8 @@ its ratio moves by more than ten points between the layouts
 
 | Item | Target | Measured on hp5 | Verdict | Commit | Run |
 | --- | --- | --- | --- | --- | --- |
+| P3 moving-extrema crossover per type | float64, window 16: ≥ 1.8×; integer types, windows 16–31: ≤ +5% | **1.92× / 1.88×** at window 16 (two layouts); integers 16–23 unchanged code, 24–31 on the deque: −11.5% (uint32) and −12.2% (int64) at 24 | **Kept.** Target met; the integer gain at 24 is below the run's 17-point noise floor and rests on the same-binary probe and dave-m5 (P3 below) | `24241bd` | `runs/20261231-0854-perf-…-hp5`, probes `runs/20261231-0010-{hp5,dave-m5}-moving-crossover` |
+| `Range`, one pass (design target P4, landed in WP3) | n=1,024 and 1M: ≥ 35%; n=8: ≤ +10% | uint32 and int64: −40% to −46% at both sizes; float64: **−29%** at 1,024, −36% / −35% at 1M; n=8: −38% to −40% | **Kept. Partial miss:** met by the integer types and at n=8; float64 misses at 1,024 and sits on the line at 1M (P3 below) | `fa8b898` | `runs/20261231-0901-perf-BenchmarkGenRange-hp5` |
 | P2 `KendallTau`, O(n log n) | n=100k: ≥ 50×; worst pattern (all-equal x) ≥ 10×; n ≤ crossover noise-tied; ≤ 64 MB at n=1M | **222×** (float64) at n=131,072; all-equal x 379×; n=8 tied; 20 MiB at n=1M; 915× at n=1M (count=1) | **Kept.** All four targets met (P2 below) | `18b3297`, `71d915f` | `runs/20261230-2151-…`, `runs/20261230-2244-…`, `runs/20261230-2311-…` (hp5) |
 | P1 `Describe`, one sort | n=1M, 9 percentiles: ≥ 4×; n=8, 1 percentile: ≤ +10% and ≤ +1 allocation | **8.4×** (float64) and 8.3× (uint32) on random data; 3.2× and 3.6× on sorted data; bad-news case −1.9%, 0 allocations | **Kept.** Target met on random data; on sorted data the win is bounded below 4× by the five scalar passes (P1 below) | `abd0de3` | `runs/20261230-2041-perf-BenchmarkGenDescribe-hp5` |
 
@@ -179,3 +181,155 @@ oracle patterns at every size to 300 and at 1,000 to 4,096 on a
 subset, on amd64 and on arm64; it found two bugs before the count
 was right (pairs of equal y within a run, and concordant pairs
 counted twice).
+
+## P3 — the moving-extrema crossover per type; `Range` in one pass
+
+### The crossover (A6)
+
+Old is `3407fcd`, whose predicate switched to the deque at window 32
+for every type; new is `24241bd`, which switches at 12 for floats and
+24 for integers over 64 or more complete windows. hp5 idle
+throughout, go 1.27.5. The deque itself is unchanged.
+
+**Choosing the constants: the probe.** `BenchmarkMovingCrossover`
+times a scan of every window — one call to `Min` per output value,
+the loop `MovingMin` runs when the deque is off — against
+`movingExtreme`, on the same data in one binary: 100,000 elements,
+moving minimum, every predeclared number type, count=10, 300 ms.
+Two machines: hp5, idle (load 0.00 → 1.00, its own thread);
+dave-m5, opportunistic — a shared Mac, load 1.8 to 3.1 on 15
+threads. Each cell is the deque's time against the scan's; negative
+is faster.
+
+hp5 (`runs/20261231-0010-hp5-moving-crossover`):
+
+| Window | float64 | float32 | int64 | uint64 | int32 | uint32 | int8 | uint8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 8 | +8% | 0% | +105% | +82% | +69% | +69% | +20% | +1% |
+| 12 | −28% | −36% | +51% | +33% | +45% | +45% | −23% | −34% |
+| 16 | −49% | −53% | +18% | +1% | +5% | +6% | −48% | −55% |
+| 20 | −56% | −58% | −4% | −16% | −12% | −12% | −56% | −63% |
+| 24 | −61% | −62% | −20% | −28% | −25% | −25% | −60% | −68% |
+| 32 | −67% | −67% | −41% | −44% | −43% | −43% | −69% | −73% |
+
+dave-m5 (`runs/20261231-0010-dave-m5-moving-crossover`):
+
+| Window | float64 | float32 | int64 | uint64 | int32 | uint32 | int8 | uint8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 8 | −29% | −24% | +57% | +55% | +57% | +52% | +49% | +57% |
+| 12 | −51% | −47% | +25% | +24% | +23% | +31% | +26% | +27% |
+| 16 | −62% | −58% | +6% | +13% | −1% | +2% | 0% | +1% |
+| 20 | −71% | −71% | −8% | −8% | −6% | −13% | −17% | −19% |
+| 24 | −75% | −74% | −24% | −22% | −24% | −23% | −33% | −34% |
+| 32 | −83% | −82% | −39% | −37% | −41% | −41% | −51% | −56% |
+
+The rule, set by the design: the lowest window at which the deque
+wins by at least 10% on both machines, for every type in the class.
+Floats: **12** (float64 and float32, −28% to −51% at 12; at 8 the
+deque loses 8% for float64 on hp5). Integers: **24**. The 64-bit
+types are the slowest to win: at window 20 int64 gains 4% on hp5
+and 8% on dave-m5, uint64 16% and 8%; at 24 they gain 20–28% and
+22–24%. The narrower integers would tolerate 20 (12% to 63% on hp5),
+but the design fixes one constant per class and 24 is safe for all.
+
+**Target — float64, window 16: ≥ 1.8×.** Run
+`20261231-0854-perf-BenchmarkGenMovingMinfloat64uint32int64131072randomw121624-hp5`:
+the permanent cells added at windows 12, 16 and 24 over 131,072
+elements, count=10, two layouts, clean. Old scans at all three
+windows; new uses the deque for float64 at all three and for the
+integer types at 24 only.
+
+| Cell | Old (scan) | New | Layout 0 | Layout 1 |
+| --- | --- | --- | --- | --- |
+| float64, window 12 | 3.12 / 2.97 ms | 2.34 ms | −24.8% | −20.9% |
+| float64, window 16 | 4.49 / 4.42 ms | 2.34 ms | **−47.8% (1.92×)** | **−46.6% (1.88×)** |
+| float64, window 24 | 6.28 / 6.14 ms | 2.33 ms | −62.8% | −61.8% |
+| uint32, window 24 | 2.28 ms | 2.02 ms | −11.5% | −11.5% |
+| int64, window 24 | 2.38 ms | 2.08 ms | −12.2% | −12.2% |
+
+**Must-not-regress — integer types, windows 16–31: ≤ +5%.** From 16
+to 23 both sides run the same scan; from 24 to 31 the deque takes
+over, and window 24 is its worst case there: −11.5% (uint32) and
+−12.2% (int64) in both layouts, growing to −41% to −44% at window 32
+in the probe. No window in the range regresses.
+
+**The controls moved, which sets the noise floor.** The integer cells
+at windows 12 and 16 have identical code on both sides, yet they
+moved: uint32 at 12 by +17.3% / −0.1% and at 16 by +17.0% / −1.2%;
+int64 at 12 by +0.2% / +14.1% and at 16 by −0.4% / +17.2%. The base
+figures are the same in both layouts to three digits (1.148 and
+1.148 ms; 1.537 and 1.536; 1.253 and 1.243; 1.637 and 1.633), so the
+swing is where the head binary's scan loop happens to land, not the
+change. Two consequences:
+
+- A cross-binary difference under about 17 points on hp5 is
+  inconclusive for these cells. The float64 gains (21 to 63 points)
+  clear it in both layouts; the integer gain at 24 (11.5% to 12.2%)
+  does not, and rests on the same-binary probe and dave-m5
+  (`load-audit.md`, rule 5).
+- The open question from P0 — whether the deque could be made
+  placement-insensitive — is answered: the unchanged scan loop is
+  as placement-sensitive as the deque on this Zen 1 machine. It is a
+  property of tight loops here, not of the deque, so no code was
+  changed for it.
+
+**Exactness.** The deque is the same function; only the window at
+which it is chosen changed. The oracle sweeps
+(`moving_extreme_test.go`, `moving_extreme_random_test.go`: 22,000
+seeded trials against the per-window scalar reference, bitwise) now
+straddle both constants — windows 11, 12, 13, 23, 24 and 25 — and
+`TestUseMovingDeque` pins the switch for a float and an integer
+type at both constants and at 64 complete windows.
+
+### `Range` in one pass (A5)
+
+Old is `3407fcd` (`Max`, then `Min`: two passes, two NaN scans);
+new is `fa8b898` (one pass carrying both accumulators). Run
+`20261231-0901-perf-BenchmarkGenRange-hp5`, hp5 idle throughout
+(load 0.08 to 0.89), count=10, two layouts, 200 cells; the largest
+spread between layouts is 5.9 points, so no cell is layout-sensitive.
+The unchanged arms (`root`, `manual-uint32`) sit at −1.6% to +4.5%.
+
+| n | float64 | uint32 | int64 |
+| --- | --- | --- | --- |
+| 8 | 24.2 → 14.5 ns (−40%) | 14.6 → 9.0 ns (−39%) | 14.9 → 9.2 ns (−38%) |
+| 1,024 | 2.08 → 1.48 µs (−29%) | 1.60 → 0.87 µs (−45%) | 1.73 → 0.95 µs (−45%) |
+| 131,072 | 256 → 178 µs (−30%) | 203 → 111 µs (−45%) | 220 → 120 µs (−45%) |
+| 1,048,576 | 2.37 → 1.52 ms (−36%) | 1.65 → 0.90 ms (−46%) | 1.83 → 1.00 ms (−46%) |
+
+Figures are layout 0; layout 1 agrees within 6 points on every
+cell.
+
+**Target (design §7, P4) — n=1,024 and 1M: ≥ 35%; n=8: ≤ +10%.**
+
+| Arm | n=8 | n=1,024 | n=1,048,576 | Verdict |
+| --- | --- | --- | --- | --- |
+| uint32 | −39% / −42% | −45% / −40% | −46% / −41% | Met |
+| int64 | −38% / −36% | −45% / −45% | −46% / −46% | Met |
+| float64 | −40% / −37% | **−29% / −28%** | −36% / −35% | n=8 met; **1,024 missed**; 1M on the line (35.7% in one layout, 34.6% in the other) |
+
+A partial miss, recorded as such. The design's estimate of about
+45% holds for the integer types. Float64 gains less, and the bound
+is in the loop itself: the integer loop drops its NaN test at
+compile time, so halving the passes removes close to half of what
+it does per element, whereas the float64 loop keeps its NaN test
+and both comparisons — three of the four comparisons it made per
+element across the two passes. Where those dominate, at 1,024
+elements, it saves about 29%; at a million, where reading the data
+once instead of twice also counts, about 35%. The remaining step —
+skipping the second comparison when the first succeeds — would fire
+rarely on random data and is loop micro-tuning, which this work
+excludes.
+
+**Exactness.** `Max` and `Min` each return the first NaN they meet,
+as it is, so the old `Range` returned that NaN less itself; the new
+one returns exactly that on meeting the first NaN. Otherwise the
+comparisons are the same, in the same order, on the same elements,
+so each extreme is kept exactly as `Max` and `Min` keep theirs —
+the first of equal values, including signed zeros. The oracle
+(`gen/range_oracle_test.go`) keeps the two-pass function as its
+reference: 17 fixed rows (empty, single, NaN payloads alone and as
+the first of two, signed zeros in both orders, infinities, extreme
+magnitudes) and random input from the eleven oracle patterns for
+eight types at lengths 0 to 300, compared bitwise, input checked
+unchanged. It ran against the old code before the change.

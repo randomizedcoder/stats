@@ -26,7 +26,7 @@ How this file is used:
 | P0 | A/B harness, shared random-input helper, suite-2 deque cells | **Done** — validated | `5fd5e6a`, `b3dae6f`; `runs/20261230-1917-perf-BenchmarkMovingExtrema-hp5` |
 | P1 | A2 `Describe`: one sort | **Done** — kept; target met on random data, bounded below it on sorted data | `abd0de3`; `runs/20261230-2041-perf-BenchmarkGenDescribe-hp5` |
 | P2 | A1 `KendallTau` O(n log n) | **Done** — kept; all four targets met | `18b3297`, `71d915f`; `runs/20261230-2151-…`, `…-2244-…`, `…-2311-…` (hp5) |
-| P3 | A6 crossover per type; A5 `Range` one pass | Not started | — |
+| P3 | A6 crossover per type; A5 `Range` one pass | **Done** — kept; crossover target met, `Range` a partial miss for float64 | `24241bd`, `fa8b898`; `runs/20261231-0854-perf-…-hp5`, `runs/20261231-0901-perf-BenchmarkGenRange-hp5` |
 | P4 | A3 selection for single order statistics | Not started | — |
 | P5 | A4 `MovingMedian` two heaps | Not started | — |
 | P6 | B1 `MovingSum` sliding, integer types | Not started | — |
@@ -41,8 +41,8 @@ measurement. A miss is recorded here as a miss.
 | --- | --- | --- | --- | --- | --- |
 | P1 | `Describe` | n=1M, 9 percentiles | ≥ 4×; n=8 with 1 percentile ≤ +10% and ≤ +1 alloc | random: **8.4×** float64, 8.3× uint32; sorted: 3.2×, 3.6×; n=8, 1 percentile: −1.9%, 3 → 3 allocations | **Met on random data; partial miss on sorted data**, where the win is bounded at ~3.2× by the fixed scalar passes (`results-perf.md`) |
 | P2 | `KendallTau` | n=100,000 | ≥ 50×; all-equal-x ≥ 10×; n ≤ N₀ noise-tied; ≤ 64 MB at n=1M | 131,072: **222×** float64, 215× float32; all-equal x **379×**; n=8 tied; 20 MiB (float64), 36 MiB (float32) at 1M; 915× at 1M (count=1) | **Met**, all four (`results-perf.md`) |
-| P3 | moving-extrema crossover | float64, window 16 | ≥ 1.8×; integers at windows 16–31 ≤ +5% | — | — |
-| P4 | `Range` | n=1024, 1M | ≥ 35%; n=8 ≤ +10% | — | — |
+| P3 | moving-extrema crossover | float64, window 16 | ≥ 1.8×; integers at windows 16–31 ≤ +5% | window 16: **1.92× / 1.88×** (two layouts); window 12: −25% / −21%; integers: 16–23 same code, 24–31 deque (−11.5% / −12.2% at 24, both layouts) | **Met**; the integer gain at 24 is below the run's 17-point noise floor and is supported by the same-binary probe and dave-m5 (`results-perf.md`) |
+| P4 | `Range` (landed in WP3) | n=1024, 1M | ≥ 35%; n=8 ≤ +10% | uint32, int64: −40% to −46% at both sizes; float64: **−29%** at 1,024, −36% / −35% at 1M; n=8: −37% to −40% | **Partial miss:** met by the integer types and at n=8; float64 misses at 1,024 and is on the line at 1M. The float loop keeps its NaN test and both comparisons, so it saves less than the integer loop, whose NaN test is dead code (`results-perf.md`) |
 | P5 | selection | `Median`, n=1M | ≥ 2×; n=8…64 ≤ +10%; all-equal at 1M ≥ 2× | — | — |
 | P6 | `MovingMedian` | w=1000, n=100,000 | ≥ 10×; w=4 ≤ +10%; ≤ 3 allocs | — | — |
 | P7 | `MovingSum` (integers) | w=1000, n=100,000 | ≥ 20×; floats noise-tied | — | — |
@@ -144,10 +144,27 @@ non-NaN values.
 
 ### P3 — A6 crossover, A5 `Range`
 
-- [ ] Forced-on probe measured on hp5 and m5; two constants chosen
-- [ ] `useMovingDeque` per type class; crossover rows updated
-- [ ] `Range` single pass with oracle rows
-- [ ] P3 and P4 measured on hp5; recorded; two commits
+- [x] Kernel probe `BenchmarkMovingCrossover` (scan against deque
+      in one binary, eight types, windows 8–32, n=100,000, count=10)
+      on idle hp5 and dave-m5 (opportunistic, load disclosed);
+      constants chosen by the design's rule: **floats 12,
+      integers 24** (`runs/20261231-0010-{hp5,dave-m5}-moving-crossover/`)
+- [x] `useMovingDeque[T]` per type class, two integer comparisons
+      as before; fixed and random oracle sweeps straddle both
+      constants; `TestUseMovingDeque` pins the switch
+- [x] Permanent cells: `BenchmarkGenMovingMin` at windows 12, 16 and
+      24 over 131,072 elements
+- [x] Measured on hp5 (`runs/20261231-0854-perf-…-hp5/`): window 16
+      1.92× / 1.88×; committed `perf(gen): moving-extrema crossover
+      per type`
+- [x] `Range` in one pass with an oracle that keeps the two-pass
+      function as its reference (fixed rows and random input, bitwise;
+      run against the old code first)
+- [x] Measured on hp5 (`runs/20261231-0901-perf-BenchmarkGenRange-hp5/`):
+      integer types −40% to −46%, float64 −29% to −40%; committed
+      `perf(gen): range in one pass`; the float64 target at 1,024
+      is a partial miss, recorded
+- [x] P3 recorded; two commits. (P4 is measured when it lands.)
 
 ### P4 — A3 selection
 
@@ -185,6 +202,9 @@ non-NaN values.
 
 | date | item | decision |
 | --- | --- | --- |
+| 2026-12-31 | A6 | **Crossover at window 12 for floats and 24 for integers**, the lowest windows where the deque wins by ≥ 10% on both machines for every type in the class. The 64-bit integers decide the integer constant (int64 gains only 4% at 20 on hp5); the narrower integers would tolerate 20, but the design fixes one constant per class. `windows >= 64` kept. |
+| 2026-12-31 | A6 | **The deque is not alone in being placement-sensitive.** In the P3 A/B the integer scan cells, whose code is identical on both sides, moved up to 17 points between layouts while their base figures held to three digits. So cross-binary differences under about 17 points on hp5 are inconclusive (`load-audit.md`, rule 5), and P0's open question is closed: no attempt to make the deque placement-insensitive, since the unchanged scan behaves the same way. |
+| 2026-12-31 | A5 | **`Range`'s float64 target is a partial miss.** One pass saves 40–46% for integer types but 29% at 1,024 and about 35% at 1M for float64, whose loop keeps its NaN test and both comparisons. No loop micro-tuning to close the gap: the remaining step (skipping the second comparison when the first succeeds) fires rarely and is excluded by design. |
 | 2026-12-30 | scope | **Exactness over speed.** Only changes that keep every returned value bit-identical are in scope; floating-point re-association is excluded outright, which rejects sliding float windows and one-pass variance (`design-perf.md` §4, C1–C3). |
 | 2026-12-30 | A2 | **`Describe` takes only the sorts.** A fused single pass for its six scalars was considered and dropped: root's `Mean` and deviation functions carry overflow hardening (a rescaling branch, a scaled variance) that a native rewrite would have to reproduce. The repeated sorts are the win; the scalars stay with the functions that compute them today. |
 | 2026-12-30 | A1 | **`KendallTau` becomes native in `gen`** — the one delegated function this work implements natively, because an asymptotic win cannot be had through delegation. Correctness rests on the integer-count argument (identical counts give an identical `float64`) and the oracle. |
@@ -216,3 +236,8 @@ non-NaN values.
 | 2026-12-30 21:51 | P2: `perf-ab f50afb1`, `^BenchmarkGenKendallTau(Pairs)?$`, count=10, 80 ms, two layouts | `hp5` · 0.00 at start, clean throughout | `runs/20261230-2151-perf-BenchmarkGenKendallTauPairs-hp5/` |
 | 2026-12-30 22:44 | P2: all-equal x at 131,072, `BENCH_KENDALL_FULL=1`, count=10, two layouts | `hp5` · 0.00 at start, clean throughout | `runs/20261230-2244-perf-…-allequalx-hp5/` |
 | 2026-12-30 23:11 | P2: n=1,048,576, `BENCH_KENDALL_FULL=1 BENCH_COUNT=1 BENCH_LAYOUTS=1` (one base iteration is 17 min per arm) | `hp5` · 0.00 at start, clean throughout | `runs/20261230-2311-perf-…-1048576-hp5/` |
+| 2026-12-31 00:10 | P3: `BenchmarkMovingCrossover`, scan against deque in one binary, eight types, windows 8–32, count=10, 300 ms | `hp5` · 0.00 before, 1.00 during (own thread) | `runs/20261231-0010-hp5-moving-crossover/` |
+| 2026-12-31 00:10 | P3: the same probe on the second machine | `dave-m5` · 1.79–3.10 on 15 threads (shared Mac; opportunistic) | `runs/20261231-0010-dave-m5-moving-crossover/` |
+| 2026-12-31 08:49 | P3 first attempt: the base side did not compile (the new predicate test names head-only constants) | `hp5` · 0.00 | deleted; superseded by 08:54 and the head-only marker |
+| 2026-12-31 08:54 | P3: `perf-ab 3407fcd`, `BenchmarkGenMovingMin/(float64\|uint32\|int64)/131072/random,w=(12\|16\|24)`, count=10, 80 ms, two layouts | `hp5` · 0.00 at start, 0.71 at the end, clean throughout | `runs/20261231-0854-perf-BenchmarkGenMovingMin…-hp5/` |
+| 2026-12-31 09:01 | `Range`: `perf-ab 3407fcd`, `^BenchmarkGenRange`, count=10, 80 ms, two layouts | `hp5` · 0.08 at start, 0.89 at the end, clean throughout | `runs/20261231-0901-perf-BenchmarkGenRange-hp5/` |

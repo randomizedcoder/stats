@@ -122,3 +122,13 @@ within-run comparison stands as reported.
    head/base ratio moves by more than ten percentage points between
    layouts is disclosed as layout-sensitive and quoted as a range
    (found 2026-12-30; `review-moving-extrema.md`, "Code layout").
+5. Every base-versus-head run keeps the cells whose code is the
+   same on both sides as controls. Their spread between layouts is
+   the run's noise floor for cross-binary differences on that
+   machine, and a gain smaller than it is inconclusive there until
+   a same-binary kernel comparison or a second machine supports it.
+   Found 2026-12-31 (`results-perf.md`, P3): the unchanged integer
+   scan cells of the moving extrema moved up to 17 points between
+   layouts on hp5 while their base figures held to three digits, so
+   the integer gain of 11–12% at the crossover rests on the
+   same-binary probe and on dave-m5, not on the A/B alone.
