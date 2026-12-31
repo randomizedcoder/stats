@@ -116,3 +116,39 @@ a copy). No allocation deltas vs root appeared in any suite-2 cell.
 - Sample/other distances: covered by tests, not benchmarked (by
   design); note recorded here so the omission is a decision, not an
   oversight.
+
+## One-pass generic rolling extrema
+
+`gen.MovingMin` and `gen.MovingMax` use a monotonic deque for windows of at
+least 32 elements when there are at least 64 complete windows. The deque
+retains the earliest tied value, including signed zeros and distinct NaN
+payloads. It adapts the one-pass approach in [upstream PR #201](https://github.com/montanaflynn/stats/pull/201).
+
+The table compares the previous generic scan at `8915ba4` with the deque on
+100,000 random values. Times are medians for a 1,000-element window.
+
+| Function and type | Per-window scan | One pass | Speedup |
+| --- | ---: | ---: | ---: |
+| `MovingMin[float64]` | 133.6 ms | 1.63 ms | 82× |
+| `MovingMax[float64]` | 125.5 ms | 1.76 ms | 71× |
+| `MovingMin[uint32]` | 86.0 ms | 1.47 ms | 59× |
+| `MovingMax[uint32]` | 62.5 ms | 1.69 ms | 37× |
+
+Go 1.27.4 on linux/amd64, Threadripper PRO 3945WX, CPU 0 pinned,
+`performance` governor. Ten samples per cell with alternating before/after
+order and 80 ms per sample. System load was high (one-minute load 39.24 to
+41.41 on 24 logical CPUs) and several timing intervals were wide. Treat the
+ratios as indicative. The random window-1,000 samples separated in all four
+cases (`p < 0.001`).
+
+Random inputs at window 32 took 20–76% less time. At windows 3 and 16,
+all eight comparisons stayed within measurement noise. At window 1,000
+with a NaN every 50 readings, the deque took 73–74% less time. An all-NaN
+input was 2.8–3.0× slower because the old scan returns the first value for
+every window without building candidates. A deque of up to 64 indexes
+uses stack storage. At window 1,000 the new path adds one allocation and
+8 KiB per call on this host.
+
+Run `go test ./gen -run '^$' -bench '^BenchmarkMovingExtrema$' -benchmem -benchtime=80ms -count=10 -cpu=1`
+on both revisions with the same benchmark file. Local raw samples and the
+comparison are under `runs/20261230-1622-l-moving-deque/`.
