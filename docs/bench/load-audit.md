@@ -108,3 +108,17 @@ within-run comparison stands as reported.
    machine decides.
 3. A run that starts above ~0.5× thread count is disclosed as
    loaded, and its long cells (≥ 10 ms/op) are suspect by default.
+   The thread count is the machine's: the load average is for the
+   whole machine, and a session restricted by affinity (`nproc`
+   reports 2 of hp5's 8) would otherwise see its own single-threaded
+   benchmark — 1.0 on the average — fill half of a two-CPU threshold.
+   The A/B harness (`nix run .#perf-ab`) applies this rule
+   automatically and records both CPU counts.
+4. A base-versus-head comparison runs with the same test files on
+   both sides and in at least two code layouts (`BENCH_LAYOUTS`,
+   default 2). A tight kernel's time depends on where the linker
+   places it: on hp5 the moving-extrema deque, unchanged, measures
+   1.7 ms in one test binary and 2.7 ms in another. A cell whose
+   head/base ratio moves by more than ten percentage points between
+   layouts is disclosed as layout-sensitive and quoted as a range
+   (found 2026-12-30; `review-moving-extrema.md`, "Code layout").

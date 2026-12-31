@@ -39,14 +39,16 @@ One optimisation lands as one commit.
       worktree, copies into it every `gen/*_test.go` that differs
       from HEAD (so both sides run the same benchmark file), runs
       both with `BENCH_COUNT=10 -cpu 1 -benchmem` through the
-      existing `benchRun` (so `environment.txt` and the tier stamp
-      are produced for each side), runs `benchstat`, writes the
-      comparison to `docs/bench/runs/<date>-perf-<pat>-<host>/`,
-      and refuses to call a side clean when its load is above 0.5×
-      the thread count. Packaged with `writeShellApplication`;
-      `runtimeInputs` lists git and benchstat.
+      `environment.txt`, runs `benchstat`, writes the comparison to
+      `docs/bench/runs/<date>-perf-<pat>-<host>/`, and refuses to
+  call a side clean when its load is above 0.5× the machine's
+  thread count. Packaged with `writeShellApplication`. It also
+  measures the pair in two code layouts (`BENCH_LAYOUTS`) and
+  reports the cells whose ratio moves between them (design-perf §3,
+  principle 3; found during P0). benchstat is built by the flake
+  (`nix/benchstat.nix`, pinned in `nix/versions.nix`).
 - [ ] `gen/oracle_test.go` (test-only): `randomInput[T](seed, n,
-      pattern)` for the ten patterns of design-perf §6, PCG-seeded,
+      pattern)` for eleven patterns of design-perf §6, PCG-seeded,
       deterministic across machines.
 - [ ] `gen/bench2_test.go`: a wide-window cell for the moving
       extrema (w=1000 at n=100,000, float64 and uint32; labelled so
@@ -89,7 +91,7 @@ One optimisation lands as one commit.
 - [ ] Oracle against root's `KendallTau` on `float64`: the fixed
       rows of design-perf §5.1 (all-equal x; x sorted with y
       reversed; ±Inf in x, in y, in both; n at N₀−1, N₀, N₀+1) and
-      the seeded random differential over all ten patterns, every
+      the seeded random differential over all eleven patterns, every
       row bitwise.
 - [ ] Permanent benchmark: n ∈ {1,024, 100,000, 1,000,000} on
       random and all-equal-x data.
@@ -148,7 +150,7 @@ One optimisation lands as one commit.
 - [ ] Debug invariants (heap sizes differ by at most one; every
       entry index > i − w) asserted in a test-only build path or a
       test helper.
-- [ ] Oracle: new path against the sort path, all ten patterns, w
+- [ ] Oracle: new path against the sort path, all eleven patterns, w
       straddling the crossover, even and odd w, w=1.
 - [ ] Permanent benchmark: `MovingMedian` at w=1000, n=100,000.
 - [ ] Measure P6 on hp5; record; commit
@@ -182,8 +184,19 @@ One optimisation lands as one commit.
 
 ## 2. The base-versus-head procedure
 
-Until `perf-ab` exists, the manual procedure is the one used for the
-deque review and must be followed exactly:
+`nix run .#perf-ab -- <base-rev> '<bench-regex>'` is the procedure
+(P0). It builds both trees with the same test files, runs each side
+with `BENCH_COUNT` (10) samples at `BENCH_BENCHTIME` (80ms) on one
+CPU, repeats the pair in `BENCH_LAYOUTS` (2) code layouts, writes
+`environment.txt`, the raw files and `layout-spread.txt` under
+`docs/bench/runs/`, prints the per-cell ratios of every layout and
+the `benchstat` table of the first, and exits non-zero if the
+machine was not idle. A cell flagged LAYOUT-SENSITIVE is quoted as a
+range.
+
+If the harness cannot be used, the manual procedure is the one used
+for the deque review and must be followed exactly — in both
+layouts, with a padding function added to both trees for the second:
 
 1. On the idle machine, materialise the base revision beside the
    head tree (`git archive <base> | tar -x -C ../stats-base`).

@@ -1,7 +1,7 @@
 # Performance work — progress
 
 Branch: `generics-design` · Plan: `docs/perf-implementation-plan.md` ·
-Design: `docs/design-perf.md` · Updated: 2026-12-30
+Design: `docs/design-perf.md` · Updated: 2026-12-30 (P0 complete)
 
 How this file is used:
 
@@ -23,7 +23,7 @@ How this file is used:
 | WP | Deliverable | Status | Commit / evidence |
 | --- | --- | --- | --- |
 | — | Monotonic-deque moving extrema (landed before this plan) | **Done** — reviewed and verified on idle hp5 | `1fb911c`; `docs/bench/review-moving-extrema.md` |
-| P0 | A/B harness, shared random-input helper, suite-2 deque cells | Not started | — |
+| P0 | A/B harness, shared random-input helper, suite-2 deque cells | **Done** — validated | `5fd5e6a`, `b3dae6f`; `runs/20261230-1917-perf-BenchmarkMovingExtrema-hp5` |
 | P1 | A2 `Describe`: one sort | Not started | — |
 | P2 | A1 `KendallTau` O(n log n) | Not started | — |
 | P3 | A6 crossover per type; A5 `Range` one pass | Not started | — |
@@ -73,11 +73,26 @@ non-NaN values.
 
 ### P0 — harness
 
-- [ ] `perf-ab` app in `nix/apps.nix`
-- [ ] `gen/oracle_test.go`: `randomInput[T]` over the ten patterns
-- [ ] Suite-2 wide-window cell for the moving extrema
-- [ ] Seeded random differential for the moving extrema committed
-- [ ] Validation run reproduces the deque review
+- [x] `perf-ab` app in `nix/apps.nix` — base tree from `git archive`
+      plus the head's test files; head tree from HEAD plus the
+      working tree's `gen/`; two code layouts; load guard; benchstat
+      built by the flake (`nix/benchstat.nix`) with a flake check on
+      its output format (`5fd5e6a`, `b3dae6f`)
+- [x] `gen/oracle_test.go`: `randomInput[T]` over the eleven
+      patterns of design-perf §6, with integer stand-ins for the
+      special float values (`5fd5e6a`)
+- [x] Suite-2 wide-window cells for the three moving families
+      (window 1000; 131,072 elements for min, max, sum; 16,384 for
+      the median, whose per-window sort makes the full length cost
+      6.8 s and 1 GB per op) (`5fd5e6a`)
+- [x] `TestMovingExtremaRandom`: 22,000 seeded trials over every
+      pattern on float64, float32, int64, uint32 and a named uint64,
+      windows on both sides of both crossover constants; on its own
+      it covers 100% of the deque path; root parity on NaN-free
+      float64 (`5fd5e6a`)
+- [x] Validation: `perf-ab 8915ba4` reproduces the review's base
+      figures to the digit and its head figures within the layout
+      range below (`runs/20261230-1917-perf-BenchmarkMovingExtrema-hp5`)
 
 ### P1 — A2 `Describe`
 
@@ -92,7 +107,7 @@ non-NaN values.
 
 - [ ] Merge-count implementation with run handling
 - [ ] Crossover N₀ measured and set
-- [ ] Oracle: root parity on the fixed rows and all ten patterns
+- [ ] Oracle: root parity on the fixed rows and all eleven patterns
 - [ ] Permanent benchmark cells
 - [ ] P2 measured on hp5 (memory at n=1M reported); recorded;
       committed
@@ -118,7 +133,7 @@ non-NaN values.
 - [ ] Generic heap of `{value, index}`
 - [ ] Heap path behind a crossover; NaN count; lazy eviction
 - [ ] Invariant checks in tests
-- [ ] Oracle over all ten patterns, even and odd w
+- [ ] Oracle over all eleven patterns, even and odd w
 - [ ] P6 measured on hp5; recorded; committed
 
 ### P6 — B1 `MovingSum`
@@ -146,6 +161,9 @@ non-NaN values.
 | 2026-12-30 | B2–B4 | **Upstream proposals only.** Pass fusion, histogram binning, and a partial shuffle live in root functions that `gen` delegates to; implementing them natively would turn delegated functions into hand-written numerics for a constant-factor gain. |
 | 2026-12-30 | review | **The deque's crossover is conservative.** Measured on hp5: the deque wins from window 12–16 for `float64` and from 16–32 for `uint32`; the predicate `window >= 32` leaves 2–2.5× on the table for floats at windows 16–31. Tracked as P3. |
 | 2026-12-30 | review | **The deque path is unguarded by the suites** (suite 2 uses window 4). A wide-window cell and the random oracle are P0 tasks. |
+| 2026-12-30 | P0 | **The deque kernel is placement-sensitive, and so is the scan.** Unchanged `gen` code runs at 1.7 ms or 2.7 ms at window 1000 depending only on which test files are linked into the binary (code alignment on Zen 1; ruled out: compiler version, load, heap and data layout). The harness therefore measures every pair in two code layouts and flags cells whose ratio moves by more than ten points. The deque's wide-window win is quoted as a range: 37–69× for float64, 37× for uint32 (`review-moving-extrema.md`, "Code layout"). |
+| 2026-12-30 | P0 | **The head side may be uncommitted, and is labelled.** A prototype is measured before it is decided, so `perf-ab` measures the working tree's `gen/` and records whether it was a committed tree. |
+| 2026-12-30 | P0 | **The load threshold uses the machine's thread count.** hp5's sessions see 2 of its 8 CPUs; a two-CPU threshold would be filled by the benchmark's own single thread. `load-audit.md` rule 3 now says so; rule 4 records the layout rule. |
 | 2026-12-30 | review | **The deque's citable numbers are the idle run's.** The commit's results table came from `l` at load 39–41 (82×/71×/59×/37×); under the load rule the hp5 figures (58×/56×/37×/55×) are cited, or both with the load disclosed. |
 
 ## Run log
@@ -154,3 +172,5 @@ non-NaN values.
 | --- | --- | --- | --- |
 | 2026-12-30 16:22 | moving extrema, base vs head, n=100,000 (loaded; indicative only) | `l` · load 39.24–41.41 | `runs/20261230-1622-l-moving-deque/` |
 | 2026-12-30 ~17:00 | moving extrema, base `8915ba4` vs head `1fb911c`, count=10, plus crossover map at windows 4–64 and window-count crossover | `hp5` · load 0.00 | `docs/bench/review-moving-extrema.md` |
+| 2026-12-30 18:47 | `perf-ab` validation, first attempt: started at load 3.44 (own sync and build just before) | `hp5` · 3.44 / 3.49 / 1.52 → **not citable** | deleted; superseded by 19:17 |
+| 2026-12-30 19:17 | `perf-ab 8915ba4` validation, `^BenchmarkMovingExtrema$`, count=10, 80 ms, two layouts, go 1.27.5 | `hp5` · 0.05 / 0.31 / 0.45 at start, clean throughout | `runs/20261230-1917-perf-BenchmarkMovingExtrema-hp5/` |

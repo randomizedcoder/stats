@@ -65,10 +65,18 @@ An item is in scope only if all four hold.
    Where exactness rests on an argument, the argument is written down
    (§5) and the oracle (§6) is built to attack it.
 2. **Structural.** It removes work: a pass, a sort, a factor of n.
-3. **Measured idle.** Base against head on hp5 (or another machine at
-   load below 0.5× its thread count), count=10, the same benchmark
-   file on both revisions, `benchstat` for the verdict. A run that
-   started loaded cannot supply the cited numbers (`docs/bench/load-audit.md`).
+3. **Measured idle, in more than one code layout.** Base against
+   head on hp5 (or another machine at load below 0.5× its thread
+   count), count=10, the same test files on both revisions, in two
+   code layouts, `benchstat` for the verdict. A run that started
+   loaded cannot supply the cited numbers (`docs/bench/load-audit.md`).
+   A tight kernel's time depends on where the linker places it — on
+   hp5 the moving-extrema deque, unchanged, runs 58% slower in one
+   test binary than in another — so a comparison made in one layout
+   can flatter or punish either side by tens of percent. The
+   harness re-runs each pair with a padding function injected on
+   both sides and flags every cell whose ratio moves by more than
+   ten points; such a cell is quoted as a range.
 4. **Guarded.** Permanent benchmark cells cover the new path. The
    deque commit is the cautionary example: nothing in suites 1–6
    exercises window ≥ 32, so its 58× win is currently unguarded.
@@ -381,13 +389,18 @@ existing gate.
 
 ### 7.1 Base against head
 
-Every item is measured with one procedure: both revisions carry the
-same benchmark file; both run on the same idle machine, `count=10`,
-`-cpu 1`, `-benchmem`; `benchstat` decides. The A/B harness (P0)
-automates this from a base revision; until it exists the manual
-procedure from the deque commit is the fallback. Results land in
-`docs/bench/runs/<date>-perf-<item>-<host>/` with `environment.txt`,
-and are written up in `docs/bench/results-perf.md`.
+Every item is measured with one procedure, `nix run .#perf-ab --
+<base-rev> '<pattern>'`: the base revision and the working tree are
+materialised in temporary trees with the same `gen` test files on
+both sides; both run on the same idle machine, `count=10`, `-cpu 1`,
+`-benchmem`, `-benchtime 80ms`; `benchstat` decides. The pair is
+measured in two code layouts (principle 3) and the harness prints
+each cell's ratio in both and flags the cells that move. It refuses
+to call a run clean when the machine's load exceeds 0.5× its thread
+count, and it records whether the head side was a committed tree.
+Results land in `docs/bench/runs/<date>-perf-<pattern>-<host>/`
+with `environment.txt`, the raw files and `layout-spread.txt`, and
+are written up in `docs/bench/results-perf.md`.
 
 ### 7.2 Targets, registered before measurement
 
@@ -421,14 +434,15 @@ reproduce them exactly — they are part of what the oracles check.
 
 | risk | mitigation |
 | --- | --- |
-| A fast path silently differs on an input class nobody thought of | the reference stays in the file; seeded random differential over ten patterns; root parity for `float64`; CI on amd64 and arm64 |
+| A fast path silently differs on an input class nobody thought of | the reference stays in the file; seeded random differential over the eleven patterns; root parity for `float64`; CI on amd64 and arm64 |
 | A rewrite reproduces hardened numerics incorrectly | it never tries: scalars are left to the functions that compute them today (§5.2); only selection, sorting and counting are rewritten |
 | The infinity quirk (§5.1) is "fixed" instead of mirrored | an oracle pattern of equal infinities in x, in y, and in both; the deviation would have to be a documented decision, never an accident |
 | A crossover constant is a guess | every constant is chosen from a base-versus-head measurement at the candidate values and the measurement is cited in the code comment |
 | A win on the target shape hides a loss elsewhere | every target row names its bad-news shape; the acceptance tier re-measures all suites after the last item |
 | Quickselect degenerates on adversarial input | three-way partitioning plus a depth limit that finishes with `slices.Sort` |
 | Lazy heap deletion loses an element | the heap size invariants are asserted in debug tests; the differential oracle covers sorted, reversed, and sawtooth inputs |
-| Numbers from a loaded machine | the A/B harness prints the load and refuses to label a run clean above 0.5× threads |
+| Numbers from a loaded machine | the A/B harness prints the load and refuses to label a run clean above 0.5× the machine's threads |
+| A win or a loss that is only the kernel's placement in the binary | two layouts per comparison; cells whose ratio moves by more than ten points are quoted as a range (`review-moving-extrema.md`, "Code layout") |
 
 ## 10. Decisions recorded up front
 
@@ -454,6 +468,13 @@ reproduce them exactly — they are part of what the oracles check.
   memory, slower key lookups) — decide after the first measurement.
 - **A3 crossover shape.** Is S₀ better expressed in elements or does
   selection win everywhere above 8? The measurement decides.
+- **The deque's placement sensitivity.** The moving-extrema kernel
+  runs 1.7–2.7 ms at window 1000 depending on its code alignment on
+  Zen 1. Whether the loop can be written so its speed does not
+  depend on placement — without changing a single result — is a
+  question for A6; it is loop tuning by the usual definition, and
+  is justified here only because the win's *reproducibility* is at
+  stake, not its size.
 - **A4 heaps versus a sorted structure.** Two heaps with lazy
   deletion is the simple choice; a skip list or B-tree gives O(log w)
   with no rebalancing but far more code. Start with heaps.

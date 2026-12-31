@@ -31,8 +31,10 @@ Base `8915ba4`, head `1fb911c`, n=100,000 random values, count=10,
 
 `max` matches `min` within 2% at every window. The commit's own
 table, measured on `l` at load 39–41, gave 82× / 71× / 59× / 37×;
-the loaded base scan was inflated. **The idle figures above are the
-citable ones.**
+the loaded base scan was inflated. **The idle figures are the
+citable ones — and, as "Code layout" below shows, both kernels'
+absolute times depend on where the linker placed them, so the
+multiple is a range.**
 
 Other inputs at window 1000:
 
@@ -89,6 +91,55 @@ on `float64`:
 The deque already wins 2.3× at the first count it is enabled, so
 there is nothing to recover by lowering it.
 
+## Code layout
+
+The table above was measured with the commit's own test binary and
+hp5's `go` on PATH (1.27.4). Re-measured through the A/B harness
+(`runs/20261230-1917-perf-BenchmarkMovingExtrema-hp5/`; the flake's
+toolchain, 1.27.5; the tree's later test files; count=10), the base
+figures reproduced to the digit and the head came out at 2.7 ms for
+random data — on every dataset, about 10 ns per element slower —
+with no change to `gen`'s code.
+
+The cause is the placement of the kernel's machine code, not the
+compiler version, the load, or the data. Controlled on an idle hp5
+with the same `gen` code:
+
+| change to the binary | deque, random data, window 1000 |
+| --- | --- |
+| none (the commit's test binary) | 1.73 ms |
+| the tree's later test files added | 2.70 ms |
+| those removed again | 1.73 ms |
+| four unrelated tiny functions added to the slow binary | 1.77 ms |
+| data segment padded, or GC settings changed | 2.5–2.8 ms |
+
+Moving code moves the kernel between a fast and a slow placement;
+moving data does nothing. The harness therefore measures every
+comparison in two layouts and reports the spread:
+
+| cell (base `8915ba4` → head, hp5, idle) | layout 0 | layout 1 |
+| --- | --- | --- |
+| min, random, float64, window 1000 | 101.0 → 2.71 ms (37×) | 121.7 → 1.77 ms (69×) |
+| max, random, uint32, window 1000 | 55.9 → 1.53 ms (37×) | 56.3 → 1.53 ms (37×) |
+| min, random, float64, window 32 | 5.34 → 2.61 ms (2.0×) | 5.45 → 1.78 ms (3.1×) |
+| min, random, float64, window 3 (scan on both sides) | 0.98 → 0.98 ms | 0.98 → 1.01 ms |
+
+Both kernels move with their placement: the scan between 101 and
+122 ms, the deque between 1.77 and 2.71 ms. The uint32 deque does
+not (1.53 ms in both). The wide-window win is robust — at least 37×
+in either layout — but its multiple is not a single number. Thirteen
+of the 38 cells move by more than ten points between layouts, all
+on the float64 kernel between windows 32 and 100, where the scan and
+the deque are close and a 1 ms swing in the deque moves the ratio.
+**Quote the wide-window result as "37–69×" (float64) and "37×"
+(uint32), and treat any single-layout figure for this kernel near
+its crossover as indicative only.**
+
+This is a property of the committed kernel on Zen 1, not a defect
+in the tests, and it is recorded as an open item: whether the deque
+loop can be made placement-insensitive without changing what it
+computes (P3, `docs/perf-progress.md`).
+
 ## Correctness
 
 The committed tests are a real differential oracle: bitwise against
@@ -120,9 +171,15 @@ the deque path reproduces it faithfully.
    belongs in suite 2 (P0).
 3. **Crossover conservative.** A type-aware threshold would recover
    2–2.5× for floats at windows 16–31 (P3).
-4. **Cite the idle numbers.** The results section added by the
-   commit should quote the hp5 run, or both runs with the load
-   disclosed, per `load-audit.md`.
+4. **Cite the idle numbers, as a range.** The results section added
+   by the commit should quote the hp5 run — or all runs with the
+   load disclosed, per `load-audit.md` — and give the deque's
+   wide-window win as a range (37–69× for float64, 37× for uint32),
+   since both kernels' absolute times depend on code placement.
 5. **Tests: add the random oracle.** The fixed vectors are well
    chosen; the seeded differential covers the long tail and should
    be committed (P0).
+6. **Layout-sensitive kernel.** The deque's speed moves by up to 58 %
+   with its placement in the binary. Base-versus-head comparisons
+   for it must hold the test files fixed and run in two layouts
+   (the harness does both; `load-audit.md` rule 4).
