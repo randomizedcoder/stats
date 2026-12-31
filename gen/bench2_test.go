@@ -1,6 +1,9 @@
 package gen_test
 
 import (
+	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/montanaflynn/stats"
@@ -12,8 +15,10 @@ import (
 // manual-uint32 arms — the full type claims are established by
 // suite 1; suite 2 answers the per-family cost questions. Sizes are
 // {8, 1024, 1048576} for elementwise families, {1024, 1048576} for
-// sort-bound ones, and {1024} for the moving family (whose cost
-// scales with window×length). All rows use the random pattern.
+// sort-bound ones, and {1024, window 4} for the moving family (whose
+// cost scales with window×length), plus one {131072, window 1000}
+// cell per moving family for the deque regime. All rows use the
+// random pattern.
 
 func suite2Dims(family string) []benchDim {
 	switch family {
@@ -166,49 +171,87 @@ func BenchmarkGenWinsorize(b *testing.B) {
 	}
 }
 
+// The moving families run at two windows. The default cells use
+// window 4 at n=1024, where the per-window scan is the right
+// algorithm; the wide cells use window wideMovingWindow over tens of
+// thousands of windows, the shape the monotonic deque exists for
+// (gen/moving.go enables it from window 32 over 64+ windows).
+// Without the wide cells no suite would time the deque at all.
+//
+// The linear families (min, max, sum) take 131072 elements. The
+// median sorts every window, so at that length its cell costs
+// several seconds and a gigabyte of allocation per op; its cell is
+// a sixteenth as long, which still leaves 15,000 windows — far into
+// the deque regime — at a price a dev-tier run can afford. Both
+// lengths are gated on the tier keeping the 131072 size class.
+const (
+	wideMovingWindow     = 1000
+	wideMovingGate       = 131072
+	wideMovingSize       = 131072
+	wideMovingMedianSize = 16384
+)
+
+func wideMovingDim(size int) (benchDim, bool) {
+	if !slices.Contains(benchSizes, wideMovingGate) {
+		return benchDim{}, false
+	}
+	return benchDim{size, fmt.Sprintf("random,w=%d", wideMovingWindow)}, true
+}
+
 func BenchmarkGenMovingMin(b *testing.B) {
 	for _, d := range suite2Dims("moving") {
-		runMovingFamily(b, d, stats.MovingMin, gen.MovingMin[float64], gen.MovingMin[uint32], gen.MovingMin[int64])
+		runMovingFamily(b, d, 4, stats.MovingMin, gen.MovingMin[float64], gen.MovingMin[uint32], gen.MovingMin[int64])
+	}
+	if d, ok := wideMovingDim(wideMovingSize); ok {
+		runMovingFamily(b, d, wideMovingWindow, stats.MovingMin, gen.MovingMin[float64], gen.MovingMin[uint32], gen.MovingMin[int64])
 	}
 }
 
 func BenchmarkGenMovingMedian(b *testing.B) {
 	for _, d := range suite2Dims("moving") {
-		runMovingFamily(b, d, stats.MovingMedian, gen.MovingMedian[float64], gen.MovingMedian[uint32], gen.MovingMedian[int64])
+		runMovingFamily(b, d, 4, stats.MovingMedian, gen.MovingMedian[float64], gen.MovingMedian[uint32], gen.MovingMedian[int64])
+	}
+	if d, ok := wideMovingDim(wideMovingMedianSize); ok {
+		runMovingFamily(b, d, wideMovingWindow, stats.MovingMedian, gen.MovingMedian[float64], gen.MovingMedian[uint32], gen.MovingMedian[int64])
 	}
 }
 
 func BenchmarkGenMovingSum(b *testing.B) {
 	for _, d := range suite2Dims("moving") {
-		runMovingFamily(b, d, stats.MovingSum, gen.MovingSum[float64], gen.MovingSum[uint32], gen.MovingSum[int64])
+		runMovingFamily(b, d, 4, stats.MovingSum, gen.MovingSum[float64], gen.MovingSum[uint32], gen.MovingSum[int64])
+	}
+	if d, ok := wideMovingDim(wideMovingSize); ok {
+		runMovingFamily(b, d, wideMovingWindow, stats.MovingSum, gen.MovingSum[float64], gen.MovingSum[uint32], gen.MovingSum[int64])
 	}
 }
 
-func runMovingFamily(b *testing.B, d benchDim,
+func runMovingFamily(b *testing.B, d benchDim, window int,
 	root func(stats.Float64Data, int) ([]float64, error),
 	genF func([]float64, int) ([]float64, error),
 	genU func([]uint32, int) ([]uint32, error),
 	genI func([]int64, int) ([]int64, error),
 ) {
 	b.Helper()
-	const window = 4
+	// A label may carry a suffix after a comma ("random,w=1000");
+	// the data pattern is what precedes it.
+	dataPattern, _, _ := strings.Cut(d.pattern, ",")
 	b.Run("root/"+d.String(), func(b *testing.B) {
-		benchSlice(b, benchData[float64](d.size, d.pattern), func(d []float64) ([]float64, error) {
+		benchSlice(b, benchData[float64](d.size, dataPattern), func(d []float64) ([]float64, error) {
 			return root(d, window)
 		})
 	})
 	b.Run("float64/"+d.String(), func(b *testing.B) {
-		benchSlice(b, benchData[float64](d.size, d.pattern), func(d []float64) ([]float64, error) {
+		benchSlice(b, benchData[float64](d.size, dataPattern), func(d []float64) ([]float64, error) {
 			return genF(d, window)
 		})
 	})
 	b.Run("uint32/"+d.String(), func(b *testing.B) {
-		benchSlice(b, benchData[uint32](d.size, d.pattern), func(d []uint32) ([]uint32, error) {
+		benchSlice(b, benchData[uint32](d.size, dataPattern), func(d []uint32) ([]uint32, error) {
 			return genU(d, window)
 		})
 	})
 	b.Run("int64/"+d.String(), func(b *testing.B) {
-		benchSlice(b, benchData[int64](d.size, d.pattern), func(d []int64) ([]int64, error) {
+		benchSlice(b, benchData[int64](d.size, dataPattern), func(d []int64) ([]int64, error) {
 			return genI(d, window)
 		})
 	})

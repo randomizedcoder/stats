@@ -11,6 +11,7 @@
   mkGoDerivation,
   src,
   versions,
+  benchstat,
 }:
 
 let
@@ -52,6 +53,16 @@ goChecks
       lib
       src
       versions
+      ;
+  };
+
+  # benchstat runs and prints the verdict format the A/B tooling
+  # and the results write-ups quote.
+  benchstat = import ./benchstat.nix {
+    inherit
+      lib
+      pkgs
+      benchstat
       ;
   };
 }

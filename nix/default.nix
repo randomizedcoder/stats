@@ -21,9 +21,22 @@ let
     go = versions.go;
   };
 
-  packages = import ./packages.nix {
-    inherit mkGoDerivation;
+  # benchstat is not a stats package; it is the verdict tool the
+  # perf-ab app and the benchstat check share.
+  benchstat = import ./benchstat.nix {
+    inherit
+      pkgs
+      versions
+      ;
   };
+
+  packages =
+    import ./packages.nix {
+      inherit mkGoDerivation;
+    }
+    // {
+      inherit benchstat;
+    };
 
   devShells.default = import ./devshell.nix {
     inherit
@@ -39,6 +52,7 @@ let
       mkGoDerivation
       src
       versions
+      benchstat
       ;
   };
 
@@ -47,6 +61,7 @@ let
       pkgs
       lib
       versions
+      benchstat
       ;
   };
 in

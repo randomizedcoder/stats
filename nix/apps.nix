@@ -12,11 +12,13 @@
 #   nix run .#bench-m5          # sync-m5 + acceptance run there + pull results back
 #   nix run .#sync-hp5          # rsync the tree to the idle x86_64 box
 #   nix run .#bench-hp5         # sync-hp5 + dev-tier run there + pull results back
+#   nix run .#perf-ab -- <rev>  # base revision vs working tree, benchstat verdict
 #
 {
   pkgs,
   lib,
   versions,
+  benchstat,
 }:
 
 let
@@ -37,13 +39,14 @@ let
     pkgs.procps
   ];
 
-  mkBenchApp =
-    name: text:
+  mkApp =
+    name: inputs: text:
     pkgs.writeShellApplication {
-      inherit name;
-      inherit runtimeInputs;
-      inherit text;
+      inherit name text;
+      runtimeInputs = inputs;
     };
+
+  mkBenchApp = name: text: mkApp name runtimeInputs text;
 
   # Shared prelude: refuse to run outside a checkout, pin the toolchain
   # environment the same way the sandboxed checks do.
@@ -110,6 +113,143 @@ let
   '';
 in
 {
+  # Base-versus-head A/B (design-perf §7.1). The base revision is
+  # materialised with git archive in a temporary directory, every
+  # gen/*_test.go that differs between it and the working tree is
+  # copied across so both sides compile the same benchmark, and
+  # benchstat decides:
+  #
+  #   nix run .#perf-ab -- <base-rev> ['<bench-regex>']
+  #
+  # The head side is the working tree, uncommitted changes included
+  # — a prototype is measured before it is decided (design-perf §1)
+  # — and the record says whether it was a committed tree. A machine
+  # above 0.5 x threads of load is measured anyway but recorded as
+  # not citable, and the app exits non-zero so a chain notices.
+  # Knobs: BENCH_COUNT (default 10), BENCH_BENCHTIME (default 80ms).
+  perf-ab = {
+    type = "app";
+    program = "${
+      mkApp "perf-ab"
+        (
+          runtimeInputs
+          ++ [
+            pkgs.git
+            pkgs.gnutar
+            benchstat
+          ]
+        )
+        ''
+          ${benchPrelude}
+
+          if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+            echo "usage: nix run .#perf-ab -- <base-rev> ['<bench-regex>']" >&2
+            exit 2
+          fi
+          base=$1
+          pat=''${2:-^BenchmarkMovingExtrema$}
+          count="''${BENCH_COUNT:-10}"
+          benchtime="''${BENCH_BENCHTIME:-80ms}"
+
+          head=$(git rev-parse --short HEAD)
+          if ! git cat-file -e "$base^{commit}"; then
+            echo "unknown revision: $base" >&2
+            exit 2
+          fi
+
+          # A load above 0.5 x threads means the machine is not idle
+          # (docs/bench/load-audit.md). /proc/loadavg is Linux-only;
+          # without it the run cannot be called clean.
+          cores=$(nproc)
+          load_now() {
+            if [ -r /proc/loadavg ]; then
+              cut -d' ' -f1 /proc/loadavg
+            else
+              echo unknown
+            fi
+          }
+          load_clean() {
+            local hundredths
+            case "$1" in
+              *[!0-9.]*) return 1 ;;
+            esac
+            hundredths=''${1/./}
+            [ "$((10#$hundredths))" -le "$((50 * cores))" ]
+          }
+          clean=yes
+          mark_load() {
+            local now
+            now=$(load_now)
+            echo "load $1: $now ($cores cpus; idle means at most $((50 * cores / 100)).$((50 * cores % 100))" >>"$env_file"
+            if ! load_clean "$now"; then
+              clean=no
+            fi
+          }
+
+          run_dir="docs/bench/runs/$(date +%Y%m%d-%H%M)-perf-''${pat//[^A-Za-z0-9]/}-$(hostname -s)"
+          mkdir -p "$run_dir"
+          env_file="$run_dir/environment.txt"
+          go version >"$env_file"
+          uname -a >>"$env_file"
+          governor=/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
+          if [ -r "$governor" ]; then
+            echo "cpufreq governor (cpu0): $(cat "$governor")" >>"$env_file"
+          fi
+          echo "tier: base-vs-head  count=$count  benchtime=$benchtime  cpu=1" >>"$env_file"
+          echo "base: $base  (git archive)" >>"$env_file"
+          if [ -z "$(git status --porcelain -- gen go.mod)" ]; then
+            echo "head: $head  (committed tree)" >>"$env_file"
+          else
+            echo "head: $head  (WORKING TREE WITH UNCOMMITTED CHANGES in gen/)" >>"$env_file"
+            echo "head side is uncommitted:" >&2
+            git status --short -- gen go.mod >&2
+          fi
+          echo "pattern: $pat" >>"$env_file"
+
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          git archive "$base" | tar -x -C "$tmp"
+          # Same benchmark files on both sides: every gen test file that
+          # differs from the base revision, tracked or not.
+          {
+            git diff --name-only "$base" -- 'gen/*_test.go'
+            git ls-files --others --exclude-standard -- 'gen/*_test.go'
+          } | while IFS= read -r f; do
+            if [ -f "$f" ]; then
+              cp "$f" "$tmp/$f"
+            else
+              rm -f "$tmp/$f"
+            fi
+          done
+
+          run_side() {
+            local tree=$1 out=$2
+            mark_load "before $3"
+            (cd "$tree" && go test ./gen/ -run '^$' -bench "$pat" -benchtime "$benchtime" \
+              -count "$count" -cpu 1 -benchmem) >"$out"
+            mark_load "after $3"
+            if ! grep -q '^Benchmark' "$out"; then
+              echo "no benchmark matched $pat in $3 ($tree)" >&2
+              exit 1
+            fi
+          }
+          base_out="$run_dir/base-$base.txt"
+          head_out="$run_dir/head-$head.txt"
+          run_side "$tmp" "$base_out" base
+          run_side "$PWD" "$head_out" head
+          echo "clean (every load reading idle): $clean" >>"$env_file"
+
+          benchstat "$base_out" "$head_out" >"$run_dir/comparison.txt"
+          cat "$run_dir/comparison.txt"
+          echo "artifacts: $run_dir"
+          if [ "$clean" != yes ]; then
+            echo "NOT CITED: the machine was not idle throughout (see $env_file)" >&2
+            exit 3
+          fi
+        ''
+    }/bin/perf-ab";
+  };
+
   bench-gen-smoke = {
     type = "app";
     program = "${mkBenchApp "bench-gen-smoke" ''

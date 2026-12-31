@@ -42,7 +42,7 @@ func TestMovingExtremaFloat64(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.description, func(t *testing.T) {
-			checkMovingExtrema(t, tc.input, tc.windows, func(a, b float64) bool {
+			checkMovingExtrema(t, "", tc.input, tc.windows, func(a, b float64) bool {
 				return math.Float64bits(a) == math.Float64bits(b)
 			})
 		})
@@ -55,10 +55,12 @@ func TestMovingExtremaNamedUint64(t *testing.T) {
 	for i := range input {
 		input[i] = math.MaxUint64 - counter((i*7)%23)
 	}
-	checkMovingExtrema(t, input, []int{32, 64, 65}, func(a, b counter) bool { return a == b })
+	checkMovingExtrema(t, "", input, []int{32, 64, 65}, func(a, b counter) bool { return a == b })
 }
 
-func checkMovingExtrema[T gen.Number](t *testing.T, input []T, windows []int, equal func(T, T) bool) {
+// where prefixes every failure with the trial that caused it, for
+// callers that draw thousands of inputs.
+func checkMovingExtrema[T gen.Number](t *testing.T, where string, input []T, windows []int, equal func(T, T) bool) {
 	t.Helper()
 	before := slices.Clone(input)
 	for _, op := range []struct {
@@ -72,16 +74,16 @@ func checkMovingExtrema[T gen.Number](t *testing.T, input []T, windows []int, eq
 		for _, window := range windows {
 			got, err := op.moving(input, window)
 			if err != nil || len(got) != len(before)-window+1 {
-				t.Fatalf("%s window %d: got %d results and error %v", op.name, window, len(got), err)
+				t.Fatalf("%s%s window %d: got %d results and error %v", where, op.name, window, len(got), err)
 			}
 			for i, value := range got {
 				expected, _ := op.scalar(before[i : i+window])
 				if !equal(value, expected) {
-					t.Fatalf("%s window %d at %d: got %v, want %v", op.name, window, i, value, expected)
+					t.Fatalf("%s%s window %d at %d: got %v, want %v", where, op.name, window, i, value, expected)
 				}
 			}
 			if !slices.EqualFunc(input, before, equal) {
-				t.Fatalf("%s window %d modified the input", op.name, window)
+				t.Fatalf("%s%s window %d modified the input", where, op.name, window)
 			}
 		}
 	}

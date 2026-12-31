@@ -9,9 +9,11 @@ Nix support for the stats fork, modeled on the xtcp2 layout: a thin
 | --- | --- |
 | `flake.nix` | Thin orchestrator; wires `nix/` into flake outputs |
 | `nix/default.nix` | Per-system aggregator |
-| `nix/versions.nix` | Pinned tool versions (go, golangci-lint, nixfmt) |
+| `nix/versions.nix` | Pinned tool versions (go, golangci-lint, nixfmt, benchstat) |
 | `nix/lib/go-derivation.nix` | Shared hermetic Go sandbox (one derivation pattern) |
 | `nix/packages.nix` | `packages.stats` — the compiled library archive |
+| `nix/benchstat.nix` | `packages.benchstat` — built from golang.org/x/perf at a pinned commit |
+| `nix/apps.nix` | `apps.*` — the benchmark tiers, machine syncs and `perf-ab` |
 | `nix/devshell.nix` | `nix develop` environment |
 | `nix/checks/` | One file per `nix flake check` target |
 
@@ -32,7 +34,25 @@ nix build .#checks.x86_64-linux.go-vet -L         # go vet ./...
 nix build .#checks.x86_64-linux.gofmt -L          # gofmt -l .
 nix build .#checks.x86_64-linux.golangci-lint -L  # golangci-lint run ./...
 nix build .#checks.x86_64-linux.nix-fmt -L        # nixfmt --check *.nix
+nix build .#checks.x86_64-linux.benchstat -L     # benchstat runs and prints its verdict format
 ```
+
+Base against head, for one optimisation (`docs/design-perf.md` §7.1):
+
+```
+nix run .#perf-ab -- 8915ba4                      # default pattern: ^BenchmarkMovingExtrema$
+nix run .#perf-ab -- <base-rev> '^BenchmarkGenMovingMin/'
+```
+
+The base revision is materialised with `git archive` in a temporary
+directory, every `gen/*_test.go` that differs from it is copied in
+so both sides compile the same benchmark, and both sides run with
+`BENCH_COUNT` (10) samples at `BENCH_BENCHTIME` (80ms) on one CPU.
+The head side is the working tree, uncommitted changes included, and
+`environment.txt` says which it was. Results land in
+`docs/bench/runs/<date>-perf-<pattern>-<host>/` (`base-*.txt`,
+`head-*.txt`, `comparison.txt`). On a machine above 0.5 x CPUs of
+load the run completes, is recorded as not clean, and exits 3.
 
 ## Hermeticity
 
@@ -41,5 +61,12 @@ vendoring exists. Every Go derivation runs against a writable copy of the
 source with `GOPROXY=off`, `GOTOOLCHAIN=local`, `GOFLAGS=-mod=mod` and
 `CGO_ENABLED=0` (`go-race` overrides the last one: the race detector
 needs cgo). Anything that tries to reach the network fails loudly.
+
+One build-time exception: `packages.benchstat` is built from
+`golang.org/x/perf`, whose module dependencies `buildGoModule` fetches
+through the Go module proxy in a fixed-output derivation, pinned by
+`vendorHash` in `nix/versions.nix`. It is a build input of `perf-ab`
+and of the `benchstat` check only; the library, its checks and the
+benchmark tiers never touch it.
 
 - `nix run .#bench-gen-dev` — dev tier: count=5, 300 ms benchtime, sizes up to 131072, suites 1–4 + case study (~20 min). For iteration only; it cannot establish a noise-tie, and `environment.txt` labels it `tier: dev`. Count is 5 because benchstat cannot reach p < 0.05 with fewer than four samples per side.
