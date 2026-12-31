@@ -136,6 +136,7 @@ in
           ++ [
             pkgs.git
             pkgs.gnutar
+            pkgs.gawk
             benchstat
           ]
         )
@@ -150,6 +151,7 @@ in
           pat=''${2:-^BenchmarkMovingExtrema$}
           count="''${BENCH_COUNT:-10}"
           benchtime="''${BENCH_BENCHTIME:-80ms}"
+          layouts="''${BENCH_LAYOUTS:-2}"
 
           head=$(git rev-parse --short HEAD)
           if ! git cat-file -e "$base^{commit}"; then
@@ -158,9 +160,16 @@ in
           fi
 
           # A load above 0.5 x threads means the machine is not idle
-          # (docs/bench/load-audit.md). /proc/loadavg is Linux-only;
-          # without it the run cannot be called clean.
+          # (docs/bench/load-audit.md). The load average is for the
+          # whole machine, so the threshold uses the machine's thread
+          # count; a single-threaded benchmark adds 1.0 to the average
+          # by itself, which on a session restricted to two CPUs
+          # would crowd a two-CPU threshold. The CPUs this run may
+          # use (nproc honours the affinity mask) go on the record.
+          # /proc is Linux-only; without it the run cannot be called
+          # clean.
           cores=$(nproc)
+          machine_cpus=$(grep -c '^processor' /proc/cpuinfo 2> /dev/null || echo "$cores")
           load_now() {
             if [ -r /proc/loadavg ]; then
               cut -d' ' -f1 /proc/loadavg
@@ -174,13 +183,13 @@ in
               *[!0-9.]*) return 1 ;;
             esac
             hundredths=''${1/./}
-            [ "$((10#$hundredths))" -le "$((50 * cores))" ]
+            [ "$((10#$hundredths))" -le "$((50 * machine_cpus))" ]
           }
           clean=yes
           mark_load() {
             local now
             now=$(load_now)
-            echo "load $1: $now ($cores cpus; idle means at most $((50 * cores / 100)).$((50 * cores % 100))" >>"$env_file"
+            echo "load $1: $now" >>"$env_file"
             if ! load_clean "$now"; then
               clean=no
             fi
@@ -189,58 +198,131 @@ in
           run_dir="docs/bench/runs/$(date +%Y%m%d-%H%M)-perf-''${pat//[^A-Za-z0-9]/}-$(hostname -s)"
           mkdir -p "$run_dir"
           env_file="$run_dir/environment.txt"
-          go version >"$env_file"
-          uname -a >>"$env_file"
-          governor=/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
-          if [ -r "$governor" ]; then
-            echo "cpufreq governor (cpu0): $(cat "$governor")" >>"$env_file"
-          fi
-          echo "tier: base-vs-head  count=$count  benchtime=$benchtime  cpu=1" >>"$env_file"
-          echo "base: $base  (git archive)" >>"$env_file"
-          if [ -z "$(git status --porcelain -- gen go.mod)" ]; then
-            echo "head: $head  (committed tree)" >>"$env_file"
+          if [ -z "$(git status --porcelain -- gen go.mod go.sum)" ]; then
+            head_state="committed tree"
           else
-            echo "head: $head  (WORKING TREE WITH UNCOMMITTED CHANGES in gen/)" >>"$env_file"
+            head_state="WORKING TREE WITH UNCOMMITTED CHANGES in gen/"
             echo "head side is uncommitted:" >&2
-            git status --short -- gen go.mod >&2
+            git status --short -- gen go.mod go.sum >&2
           fi
-          echo "pattern: $pat" >>"$env_file"
+          governor=/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
+          {
+            go version
+            uname -a
+            if [ -r "$governor" ]; then
+              echo "cpufreq governor (cpu0): $(cat "$governor")"
+            fi
+            echo "tier: base-vs-head  count=$count  benchtime=$benchtime  cpu=1  layouts=$layouts"
+            echo "cpus: $cores visible to this run, $machine_cpus on the machine (idle means load at most $((50 * machine_cpus / 100)).$((50 * machine_cpus % 100)))"
+            echo "base: $base  (git archive plus the head's gen test files)"
+            echo "head: $head  ($head_state)"
+            echo "pattern: $pat"
+          } >>"$env_file"
 
+          # Both sides run from temporary trees; the checkout is never
+          # written to. The head tree is HEAD plus the working tree's
+          # gen/ and module files, uncommitted and untracked included.
+          # The base tree is the base revision plus the head's gen test
+          # files, so both sides compile the same benchmark.
           tmp=$(mktemp -d)
           trap 'rm -rf "$tmp"' EXIT
-          git archive "$base" | tar -x -C "$tmp"
-          # Same benchmark files on both sides: every gen test file that
-          # differs from the base revision, tracked or not.
-          {
-            git diff --name-only "$base" -- 'gen/*_test.go'
-            git ls-files --others --exclude-standard -- 'gen/*_test.go'
-          } | while IFS= read -r f; do
+          mkdir -p "$tmp/base" "$tmp/head"
+          git archive "$base" | tar -x -C "$tmp/base"
+          git archive HEAD | tar -x -C "$tmp/head"
+          rsync -a --delete gen/ "$tmp/head/gen/"
+          for f in go.mod go.sum; do
             if [ -f "$f" ]; then
-              cp "$f" "$tmp/$f"
+              cp "$f" "$tmp/head/"
             else
-              rm -f "$tmp/$f"
+              rm -f "$tmp/head/$f"
             fi
           done
+          rsync -a --include '*/' --include '*_test.go' --exclude '*' "$tmp/head/gen/" "$tmp/base/gen/"
+
+          # A code-layout perturbation: one more small function, its size
+          # set by k, moves every function linked after it. Kernels whose
+          # time depends on their alignment show it between layouts — the
+          # moving-extrema deque measures 1.7 ms at one placement and
+          # 2.7 ms at another on the same machine and compiler.
+          inject_pad() {
+            {
+              echo "package gen_test"
+              echo
+              echo "// Layout perturbation injected by perf-ab (layout $2). Never committed."
+              echo "var layoutPad = layoutPadBody()"
+              echo
+              echo "func layoutPadBody() int {"
+              echo "	pad := 0"
+              for ((i = 0; i < 8 * $2; i++)); do
+                echo "	pad += $((i % 7 + 1))"
+              done
+              echo "	return pad"
+              echo "}"
+            } >"$1/gen/zz_layout_pad_test.go"
+          }
 
           run_side() {
-            local tree=$1 out=$2
-            mark_load "before $3"
+            local tree=$1 out=$2 side=$3
+            mark_load "before $side"
             (cd "$tree" && go test ./gen/ -run '^$' -bench "$pat" -benchtime "$benchtime" \
               -count "$count" -cpu 1 -benchmem) >"$out"
-            mark_load "after $3"
+            mark_load "after $side"
             if ! grep -q '^Benchmark' "$out"; then
-              echo "no benchmark matched $pat in $3 ($tree)" >&2
+              echo "no benchmark matched $pat on the $side side ($tree)" >&2
               exit 1
             fi
           }
-          base_out="$run_dir/base-$base.txt"
-          head_out="$run_dir/head-$head.txt"
-          run_side "$tmp" "$base_out" base
-          run_side "$PWD" "$head_out" head
+
+          files=()
+          for ((k = 0; k < layouts; k++)); do
+            if [ "$k" -gt 0 ]; then
+              inject_pad "$tmp/base" "$k"
+              inject_pad "$tmp/head" "$k"
+            fi
+            base_out="$run_dir/layout$k-base-$base.txt"
+            head_out="$run_dir/layout$k-head-$head.txt"
+            run_side "$tmp/base" "$base_out" "base, layout $k"
+            run_side "$tmp/head" "$head_out" "head, layout $k"
+            benchstat "$base_out" "$head_out" >"$run_dir/layout$k-comparison.txt"
+            files+=("$base_out" "$head_out")
+          done
           echo "clean (every load reading idle): $clean" >>"$env_file"
 
-          benchstat "$base_out" "$head_out" >"$run_dir/comparison.txt"
-          cat "$run_dir/comparison.txt"
+          # The layout spread: each cell's head/base ratio in every
+          # layout, so a kernel whose speed-up depends on its
+          # placement is seen rather than quoted from the layout
+          # that happened to come out. Files arrive in measurement
+          # order: base, head, base, head...
+          awk '
+            FNR == 1 { f++ }
+            /^Benchmark/ {
+              sum[$1, f] += $(NF - 5)
+              n[$1, f]++
+              cells[$1] = 1
+            }
+            END {
+              for (c in cells) {
+                worst = ""
+                best = ""
+                line = c
+                for (k = 0; k < f / 2; k++) {
+                  r = (sum[c, 2 * k + 2] / n[c, 2 * k + 2]) / (sum[c, 2 * k + 1] / n[c, 2 * k + 1]) - 1
+                  line = line sprintf("  layout %d: %+.1f%%", k, 100 * r)
+                  if (worst == "" || r > worst) worst = r
+                  if (best == "" || r < best) best = r
+                }
+                if (worst - best > 0.10)
+                  line = line "  LAYOUT-SENSITIVE (spread " sprintf("%.0f", 100 * (worst - best)) " points)"
+                print line
+              }
+            }
+          ' "''${files[@]}" >"$run_dir/layout-spread.txt"
+          sort "$run_dir/layout-spread.txt"
+          echo
+          echo
+          echo "layout 0, sec/op (full comparison and later layouts in $run_dir):"
+          awk '{ print } $1 == "geomean" { exit }' "$run_dir/layout0-comparison.txt"
+
           echo "artifacts: $run_dir"
           if [ "$clean" != yes ]; then
             echo "NOT CITED: the machine was not idle throughout (see $env_file)" >&2

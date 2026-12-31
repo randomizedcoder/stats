@@ -44,15 +44,26 @@ nix run .#perf-ab -- 8915ba4                      # default pattern: ^BenchmarkM
 nix run .#perf-ab -- <base-rev> '^BenchmarkGenMovingMin/'
 ```
 
-The base revision is materialised with `git archive` in a temporary
-directory, every `gen/*_test.go` that differs from it is copied in
-so both sides compile the same benchmark, and both sides run with
+Both sides run from temporary trees: the base revision from
+`git archive` plus the head's `gen/*_test.go` files, so both compile
+the same benchmark; the head is HEAD plus the working tree's `gen/`
+and module files, uncommitted changes included, and
+`environment.txt` says which it was. Each side runs with
 `BENCH_COUNT` (10) samples at `BENCH_BENCHTIME` (80ms) on one CPU.
-The head side is the working tree, uncommitted changes included, and
-`environment.txt` says which it was. Results land in
-`docs/bench/runs/<date>-perf-<pattern>-<host>/` (`base-*.txt`,
-`head-*.txt`, `comparison.txt`). On a machine above 0.5 x CPUs of
-load the run completes, is recorded as not clean, and exits 3.
+
+A tight kernel's speed depends on where the linker places it (the
+moving-extrema deque runs 1.7 or 2.7 ms on hp5 depending only on
+which test files are linked), so the pair is measured in
+`BENCH_LAYOUTS` (2) code layouts — the second adds a small padding
+function to both trees — and the `layout-spread.txt` table gives
+every cell's head/base ratio in each, flagging the cells that move
+by more than ten points as LAYOUT-SENSITIVE.
+
+Results land in `docs/bench/runs/<date>-perf-<pattern>-<host>/`
+(`layoutN-base-*.txt`, `layoutN-head-*.txt`,
+`layoutN-comparison.txt`, `layout-spread.txt`, `environment.txt`).
+On a machine whose load exceeds 0.5 x its thread count the run
+completes, is recorded as not clean, and exits 3.
 
 ## Hermeticity
 
