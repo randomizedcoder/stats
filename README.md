@@ -32,6 +32,33 @@ roundedMedian, _ := stats.Round(median, 0)
 fmt.Println(roundedMedian) // 4
 ```
 
+## Generic statistics (`stats/gen`)
+
+The root package speaks `float64` (via `Float64Data` and `LoadRawData`). The
+[`gen`](https://pkg.go.dev/github.com/montanaflynn/stats/gen) subpackage speaks
+your type: every predeclared numeric type works, and results come back in the
+same domain — a median of `uint32` sensor readings never detours through a
+`float64` conversion, and a `float32` pipeline stays `float32` end to end.
+
+```go
+// uint32 above 2^24: a float64 detour would round these values.
+// gen.Median sorts and selects in the native domain.
+median, err := gen.Median([]uint32{16777217, 16777216, 3})
+
+// float32 in, float32 out — same function names, same errors,
+// same results as the float64 originals.
+mean, err := gen.Mean([]float32{1.5, 2.5, 3.5})
+
+// integer statistics that would truncate to 0 through float64
+// (correlations, probabilities, entropies) are Float-only types:
+// an int instantiation is a compile error, not a silent 0.
+r, err := gen.Correlation([]float32{1, 2, 3}, []float32{2, 4, 6}) // 1
+```
+
+Every `gen` function is pinned to root behavior by an equivalence oracle in
+`gen/parity*_test.go`: for `float64` inputs, outputs, errors, and allocation
+profiles must match the corresponding root function call for call.
+
 ## Documentation
 
 The entire API documentation is available on [pkg.go.dev](https://pkg.go.dev/github.com/montanaflynn/stats).

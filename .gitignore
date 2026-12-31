@@ -1,6 +1,9 @@
 coverage.out
 coverage.txt
 release-notes.txt
+result
+result-*
 .directory
 .vscode
 .DS_Store
+docs/bench/runs/
