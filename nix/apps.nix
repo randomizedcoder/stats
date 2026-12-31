@@ -116,8 +116,9 @@ in
   # Base-versus-head A/B (design-perf §7.1). The base revision is
   # materialised with git archive in a temporary directory, every
   # gen/*_test.go that differs between it and the working tree is
-  # copied across so both sides compile the same benchmark, and
-  # benchstat decides:
+  # copied across so both sides compile the same benchmark (except
+  # one marked "// perf-ab: head-only", which names things only the
+  # head has), and benchstat decides:
   #
   #   nix run .#perf-ab -- <base-rev> ['<bench-regex>']
   #
@@ -237,7 +238,16 @@ in
               rm -f "$tmp/head/$f"
             fi
           done
-          rsync -a --include '*/' --include '*_test.go' --exclude '*' "$tmp/head/gen/" "$tmp/base/gen/"
+          # A test file may name things only the head has, such as the
+          # kernel it times below the crossover. A line reading
+          # "// perf-ab: head-only" keeps it off the base side.
+          excludes=()
+          for f in "$tmp"/head/gen/*_test.go; do
+            if grep -q '^// perf-ab: head-only' "$f"; then
+              excludes+=(--exclude "/$(basename "$f")")
+            fi
+          done
+          rsync -a "''${excludes[@]}" --include '*/' --include '*_test.go' --exclude '*' "$tmp/head/gen/" "$tmp/base/gen/"
 
           # A code-layout perturbation: one more small function, its size
           # set by k, moves every function linked after it. Kernels whose

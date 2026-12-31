@@ -1,3 +1,5 @@
+// perf-ab: head-only
+// (it calls the accessors in kendall_internal_test.go).
 package gen_test
 
 import (

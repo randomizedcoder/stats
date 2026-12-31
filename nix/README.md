@@ -46,7 +46,8 @@ nix run .#perf-ab -- <base-rev> '^BenchmarkGenMovingMin/'
 
 Both sides run from temporary trees: the base revision from
 `git archive` plus the head's `gen/*_test.go` files, so both compile
-the same benchmark; the head is HEAD plus the working tree's `gen/`
+the same benchmark (a test file that names things only the head has
+carries a line `// perf-ab: head-only` and stays off the base side); the head is HEAD plus the working tree's `gen/`
 and module files, uncommitted changes included, and
 `environment.txt` says which it was. Each side runs with
 `BENCH_COUNT` (10) samples at `BENCH_BENCHTIME` (80ms) on one CPU.
