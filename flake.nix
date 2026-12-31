@@ -7,7 +7,7 @@
 # Quick references:
 #   nix develop                     # dev shell (go, golangci-lint, gofmt, nixfmt)
 #   nix build .#stats              # compile the library (result/stats.a)
-#   nix flake check                # test, race, vet, gofmt, lint, nix-fmt
+#   nix flake check                # every check, one file each under ./nix/checks
 #   nix build .#checks.x86_64-linux.go-test -L   # one check, streamed logs
 #
 # Also the second benchmark environment (docs/design-benchmarks §9):

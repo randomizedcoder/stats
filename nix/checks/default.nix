@@ -25,6 +25,13 @@ let
     # `gofmt -l .` — fails on any unformatted file.
     gofmt = import ./gofmt.nix { inherit mkGoDerivation; };
 
+    # Every statement of the library and of gen is covered by a test,
+    # through scripts/check-coverage.sh as in CI.
+    go-coverage = import ./go-coverage.nix { inherit mkGoDerivation; };
+
+    # Every benchmark of both packages runs once at the dev tier's sizes.
+    go-bench-smoke = import ./go-bench-smoke.nix { inherit mkGoDerivation; };
+
     # `golangci-lint run ./...` per .golangci.yml (a version: "2" config).
     golangci-lint = import ./golangci-lint.nix {
       inherit mkGoDerivation;
@@ -37,7 +44,7 @@ goChecks
 # compiler (pkgs.gcc) and CGO_ENABLED=1. pkgs.gcc is not part of the
 # darwin stdenv, so this check is Linux-only; on aarch64-darwin the
 # flake skips it rather than inventing a clang detour.
-// lib.optionalAttrs pkgs.stdenv.isLinux {
+// lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
   go-race = import ./go-race.nix {
     inherit
       pkgs
