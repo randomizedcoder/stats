@@ -33,14 +33,72 @@ type Description[T Number] struct {
 // root package holds NaN — the package-wide, documented deviation;
 // with allowNaN the percentile entries keep the same
 // err == nil || allowNaN admission as root.
+//
+// The percentiles are read from one sorted copy of the data; each
+// has exactly the value the delegated Percentile call returns.
 func Describe[T Number](input []T, allowNaN bool, percentiles *[]float64) (*Description[T], error) {
-	return DescribePercentileFunc(input, allowNaN, percentiles, Percentile[T])
+	description, err := describeScalars(input, allowNaN)
+	if err != nil || percentiles == nil || len(*percentiles) == 0 {
+		return description, err
+	}
+
+	// One conversion, one copy and one sort serve every requested
+	// percentile, where a percentile function called per percentile
+	// repeats all three.
+	c, hasNaN := sortedPercentileImage(input)
+	description.DescriptionPercentiles = make([]DescriptionPercentile[T], 0, len(*percentiles))
+	for _, percentile := range *percentiles {
+		value, err := percentileOfSorted(c, hasNaN, percentile)
+		if err != nil {
+			if !allowNaN {
+				continue
+			}
+			// An invalid percent keeps its entry with the zero value
+			// under allowNaN, as the delegated call's zero T does.
+			var zero T
+			description.DescriptionPercentiles = append(
+				description.DescriptionPercentiles,
+				DescriptionPercentile[T]{Percentile: percentile, Value: zero},
+			)
+			continue
+		}
+		description.DescriptionPercentiles = append(
+			description.DescriptionPercentiles,
+			DescriptionPercentile[T]{Percentile: percentile, Value: T(value)},
+		)
+	}
+
+	return description, nil
 }
 
 // DescribePercentileFunc is Describe with a caller-supplied
 // percentile function, which operates on the original T data (not
-// the converted float64 kernel input).
+// the converted float64 kernel input) and is called once for every
+// requested percentile.
 func DescribePercentileFunc[T Number](input []T, allowNaN bool, percentiles *[]float64, percentileFunc func([]T, float64) (T, error)) (*Description[T], error) {
+	description, err := describeScalars(input, allowNaN)
+	if err != nil {
+		return description, err
+	}
+
+	if percentiles != nil {
+		for _, percentile := range *percentiles {
+			if value, err := percentileFunc(input, percentile); err == nil || allowNaN {
+				description.DescriptionPercentiles = append(
+					description.DescriptionPercentiles,
+					DescriptionPercentile[T]{Percentile: percentile, Value: value},
+				)
+			}
+		}
+	}
+
+	return description, nil
+}
+
+// describeScalars fills the count, the NaN permission and the five
+// summary statistics every description carries, leaving the
+// percentiles to the caller.
+func describeScalars[T Number](input []T, allowNaN bool) (*Description[T], error) {
 	var description Description[T]
 	description.AllowedNaN = allowNaN
 	description.Count = len(input)
@@ -57,17 +115,6 @@ func DescribePercentileFunc[T Number](input []T, allowNaN bool, percentiles *[]f
 	description.Min, _ = Min(input)
 	description.Range, _ = Range(input)
 	description.Mean, _ = Mean(input)
-
-	if percentiles != nil {
-		for _, percentile := range *percentiles {
-			if value, err := percentileFunc(input, percentile); err == nil || allowNaN {
-				description.DescriptionPercentiles = append(
-					description.DescriptionPercentiles,
-					DescriptionPercentile[T]{Percentile: percentile, Value: value},
-				)
-			}
-		}
-	}
 
 	return &description, nil
 }

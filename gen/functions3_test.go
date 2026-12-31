@@ -886,9 +886,12 @@ func TestDescribeT2(t *testing.T) {
 			t.Errorf("DescribePercentileFunc percentile[%d] = %+v, expected value %v", i, got, want)
 		}
 	}
-	// Empty errors without allowNaN.
+	// Empty errors without allowNaN, through either entry point.
 	if _, err := gen.Describe[float64](nil, false, &pcts); !errors.Is(err, stats.ErrEmptyInput) {
 		t.Errorf("Describe empty err = %v, expected ErrEmptyInput", err)
+	}
+	if _, err := gen.DescribePercentileFunc[float64](nil, false, &pcts, double); !errors.Is(err, stats.ErrEmptyInput) {
+		t.Errorf("DescribePercentileFunc empty err = %v, expected ErrEmptyInput", err)
 	}
 	// With allowNaN it succeeds with zero stats, and each percentile
 	// row is admitted with the zero error-path value (the documented
