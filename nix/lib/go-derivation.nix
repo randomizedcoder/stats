@@ -22,8 +22,10 @@
 #   }
 #
 # The command runs from the repo root and its nonzero exit fails the
-# derivation. It may write files into $out (see nix/packages.nix), in
-# which case the log is copied to $out/build.log instead.
+# derivation. A multi-line command is one unit under errexit: its first
+# failing line ends it with that line's status. It may write files into
+# $out (see nix/packages.nix), in which case the log is copied to
+# $out/build.log instead.
 #
 {
   pkgs,
@@ -61,11 +63,17 @@ pkgs.runCommand name
     cd ./stats
     ${exports}
     log=$(mktemp)
-    # Run the command with errexit suspended so its status is captured and
-    # reported through the log — an if-negation prefix would only negate
-    # the first pipeline of a multi-line command.
+    # The command runs as one unit in a subshell that redirects as a
+    # whole — appending the redirection to the command text itself would
+    # bind it to the last line only, leaving the other lines unlogged and
+    # unchecked. Errexit is active inside the subshell and suspended
+    # around it, so the status is captured here and reported through the
+    # log.
     set +e
-    ${command} >"$log" 2>&1
+    (
+      set -e
+      ${command}
+    ) >"$log" 2>&1
     status=$?
     set -e
     if [ "$status" -ne 0 ]; then
