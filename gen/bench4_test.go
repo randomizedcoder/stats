@@ -216,11 +216,11 @@ func benchSeries[T gen.Float](b *testing.B, op func() (gen.Series[T], error)) {
 }
 
 // kendallPairDims lists the KendallTauPairs cells. By default only
-// n=1024: the pairs there are shuffled, reversed or drawn from a
-// small alphabet, so the root package's loop mispredicts on them and
-// is several times slower than on a variable compared with itself,
-// and at 131,072 one iteration takes minutes. The larger sizes run
-// with BENCH_KENDALL_FULL=1.
+// n=1024: with two variables that are not the same the root
+// package's loop branches unpredictably and is several times slower
+// than on a variable compared with itself, and at 131,072 one
+// iteration takes minutes. The larger sizes run with
+// BENCH_KENDALL_FULL=1.
 func kendallPairDims() []benchDim {
 
 	sizes := []int{1024}
@@ -234,7 +234,7 @@ func kendallPairDims() []benchDim {
 	}
 	var out []benchDim
 	for _, size := range sizes {
-		for _, pattern := range []string{"shuffled", "reversed", "ties"} {
+		for _, pattern := range []string{"shuffled", "reversed", "ties", "all-equal-x"} {
 			out = append(out, benchDim{size, pattern})
 		}
 	}
@@ -263,6 +263,13 @@ func benchPair(size int, pattern string) (x, y []float64) {
 			x[i] = float64(r.Intn(8))
 			y = append(y, float64(r.Intn(5)))
 		}
+	case "all-equal-x":
+		// One run of the whole length: the worst pattern for the
+		// sorted count, whose cost does not fall when x is equal.
+		for i := range x {
+			x[i] = 1
+			y = append(y, float64(r.Intn(1000)))
+		}
 	}
 	return x, y
 }
@@ -270,7 +277,7 @@ func benchPair(size int, pattern string) (x, y []float64) {
 // BenchmarkGenKendallTauPairs times KendallTau on two variables that
 // are not the same: the relationship between them decides how the
 // root package's pair loop branches and how many runs of equal x the
-// sorted count meets.
+// sorted count meets, down to the one run of all-equal-x.
 func BenchmarkGenKendallTauPairs(b *testing.B) {
 	for _, d := range kendallPairDims() {
 		x, y := benchPair(d.size, d.pattern)
