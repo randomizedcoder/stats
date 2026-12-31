@@ -16,7 +16,7 @@ func MovingMin[T Number](input []T, window int) ([]T, error) {
 		return nil, stats.ErrBounds
 	}
 	windows := len(input) - window + 1
-	if useMovingDeque(window, windows) {
+	if useMovingDeque[T](window, windows) {
 		return movingExtreme(input, window, false), nil
 	}
 	output := make([]T, windows)
@@ -42,7 +42,7 @@ func MovingMax[T Number](input []T, window int) ([]T, error) {
 		return nil, stats.ErrBounds
 	}
 	windows := len(input) - window + 1
-	if useMovingDeque(window, windows) {
+	if useMovingDeque[T](window, windows) {
 		return movingExtreme(input, window, true), nil
 	}
 	output := make([]T, windows)
@@ -54,10 +54,37 @@ func MovingMax[T Number](input []T, window int) ([]T, error) {
 	return output, nil
 }
 
-func useMovingDeque(window, windows int) bool {
+// The smallest windows at which the deque beats a scan of every
+// window by at least 10%, on both machines the crossover was
+// measured on: an idle hp5 (Zen 1) and an M5 Pro
+// (BenchmarkMovingCrossover, n=100,000, count=10;
+// docs/bench/results-perf.md, P3). Floats: 1.77 ms against 2.46 ms
+// at window 12 on hp5 (1.98x at 16). Integers, where the 64-bit
+// types are the slowest to win: 1.57 ms against 1.96 ms at window
+// 24 (int64 is only 4% faster at 20). At window 8 the deque loses
+// on hp5 for every type but float32 and uint8.
+const (
+	movingDequeFloatWindow   = 12
+	movingDequeIntegerWindow = 24
+)
+
+// useMovingDeque says whether MovingMin and MovingMax keep candidate
+// indexes in a deque or scan each window. The crossover depends on
+// the type: scanning compares values through the type's method,
+// which costs more per element for wide types than the deque's
+// bookkeeping saves at small windows.
+func useMovingDeque[T Number](window, windows int) bool {
 	// Scanning saves deque bookkeeping for small windows and avoids
 	// allocating a deque when only a few output values are needed.
-	return window >= 32 && windows >= 64
+	if windows < 64 {
+		return false
+	}
+	// isFloatType folds to a constant in each instantiation, so
+	// only one of these comparisons is compiled.
+	if isFloatType[T]() {
+		return window >= movingDequeFloatWindow
+	}
+	return window >= movingDequeIntegerWindow
 }
 
 // movingExtreme keeps candidate indexes in a ring. An index enters and

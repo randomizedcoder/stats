@@ -50,8 +50,10 @@ const (
 )
 
 // crossoverWindows are the window widths around gen/moving.go's
-// first crossover constant, with their neighbours.
-var crossoverWindows = []int{1, 2, 31, 32, 33, 63, 64, 65, 66}
+// two window crossovers (float and integer types), with their
+// neighbours, and around its crossover for the number of complete
+// windows.
+var crossoverWindows = []int{1, 2, 11, 12, 13, 23, 24, 25, 63, 64, 65, 66}
 
 func checkMovingExtremaRandom[T gen.Number](t *testing.T, pattern string) {
 	t.Helper()

@@ -33,12 +33,12 @@ func TestMovingExtremaFloat64(t *testing.T) {
 		input       []float64
 		windows     []int
 	}{
-		{"equal extrema preserve the first zero's sign", ties, []int{31, 32, 64, 65}},
-		{"the first NaN payload survives until it leaves", mixed, []int{32, 64, 65}},
-		{"all NaNs preserve payloads through ring wrap", allNaNs, []int{32, 65}},
+		{"equal extrema preserve the first zero's sign", ties, []int{11, 12, 23, 24, 64, 65}},
+		{"the first NaN payload survives until it leaves", mixed, []int{11, 12, 23, 24, 64, 65}},
+		{"all NaNs preserve payloads through ring wrap", allNaNs, []int{12, 24, 64, 65}},
 		{"crossover for the number of complete windows", mixed, []int{len(mixed) - 63, len(mixed) - 62, len(mixed)}},
-		{"the deque wraps on increasing values", benchData[float64](192, "sorted"), []int{32, 64, 65}},
-		{"the deque wraps on decreasing values", benchData[float64](192, "reversed"), []int{32, 64, 65}},
+		{"the deque wraps on increasing values", benchData[float64](192, "sorted"), []int{12, 24, 64, 65}},
+		{"the deque wraps on decreasing values", benchData[float64](192, "reversed"), []int{12, 24, 64, 65}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.description, func(t *testing.T) {

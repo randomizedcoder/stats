@@ -3,6 +3,7 @@ package gen_test
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -175,7 +176,8 @@ func BenchmarkGenWinsorize(b *testing.B) {
 // window 4 at n=1024, where the per-window scan is the right
 // algorithm; the wide cells use window wideMovingWindow over tens of
 // thousands of windows, the shape the monotonic deque exists for
-// (gen/moving.go enables it from window 32 over 64+ windows).
+// (gen/moving.go enables it from window 12 for floats and 24 for
+// integers, over 64+ windows).
 // Without the wide cells no suite would time the deque at all.
 //
 // The linear families (min, max, sum) take 131072 elements. The
@@ -198,12 +200,35 @@ func wideMovingDim(size int) (benchDim, bool) {
 	return benchDim{size, fmt.Sprintf("random,w=%d", wideMovingWindow)}, true
 }
 
+// crossoverMovingWindows holds the windows at which gen/moving.go
+// switches from scanning each window to the deque (12 for floats,
+// 24 for integers) and the window between them that the design
+// target names. Every other cell in the suite either always scans
+// or always uses the deque; these time the switch itself, so a
+// change to the constants shows as a base-versus-head difference.
+var crossoverMovingWindows = []int{12, 16, 24}
+
+func crossoverMovingDims() []benchDim {
+	if !slices.Contains(benchSizes, wideMovingGate) {
+		return nil
+	}
+	dims := make([]benchDim, 0, len(crossoverMovingWindows))
+	for _, window := range crossoverMovingWindows {
+		dims = append(dims, benchDim{wideMovingSize, fmt.Sprintf("random,w=%d", window)})
+	}
+	return dims
+}
+
 func BenchmarkGenMovingMin(b *testing.B) {
 	for _, d := range suite2Dims("moving") {
 		runMovingFamily(b, d, 4, stats.MovingMin, gen.MovingMin[float64], gen.MovingMin[uint32], gen.MovingMin[int64])
 	}
 	if d, ok := wideMovingDim(wideMovingSize); ok {
 		runMovingFamily(b, d, wideMovingWindow, stats.MovingMin, gen.MovingMin[float64], gen.MovingMin[uint32], gen.MovingMin[int64])
+	}
+	for _, d := range crossoverMovingDims() {
+		window, _ := strconv.Atoi(strings.TrimPrefix(d.pattern, "random,w="))
+		runMovingFamily(b, d, window, stats.MovingMin, gen.MovingMin[float64], gen.MovingMin[uint32], gen.MovingMin[int64])
 	}
 }
 
